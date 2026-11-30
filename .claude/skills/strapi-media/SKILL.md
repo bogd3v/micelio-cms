@@ -74,9 +74,10 @@ Example avatar field on `author`:
 
 - `shared.media` — single file, intended for one image/video, with a per-use `caption` and `credit`.
 - `shared.slider` — gallery. `items` (repeatable `shared.slide`: `file`, `caption`, `credit`) gives each image its own caption and credit. `files` is legacy: at bootstrap `src/migrations/slider-items.ts` copies a slider's `files` into `items` when it has files and no items (idempotent, `files` kept).
+- `section.gallery` — also takes `items` of `shared.slide` (each image with its caption and credit) next to its `images`, and is allowed in an article's and the about page's `blocks` as well as a page's `sections` (#446; `docs/architecture/pages.md`, "Gallery items").
 - `shared.image-credit` — who made an image and under which license: `kind` (`photo` | `illustration` | `diagram` | `screenshot`), `author`, `authorUrl`, `source`, `sourceUrl`, `license` (`own-work` | `cc0` | `public-domain` | `cc-by-4.0` | `cc-by-sa-4.0` | `cc-by-nc-4.0` | `unsplash` | `permission` | `other`), `licenseUrl` (for `other`), `modifications`. Also on the article cover as `coverCredit`.
 
-Credits are per use, not per file: the Media Library's own `caption`/`alternativeText` belong to the file and can't take custom fields. Saving an article or the about page fails when a `cc-by-*` credit has no `author` or `sourceUrl`, or a credit URL is not http(s) (`src/utils/image-credit.ts`, checked on drafts too). The federated article appends the cover's credit line (`formatCreditHtml` in the fediverse plugin).
+Credits are per use, not per file: the Media Library's own `caption`/`alternativeText` belong to the file and can't take custom fields. Saving an article, the about page or a page fails when a `cc-by-*` credit has no `author` or `sourceUrl`, or a credit URL is not http(s) (`src/utils/image-credit.ts`, checked on drafts too); in a page it is the credit of a `section.gallery` item. The federated article appends the cover's credit line (`formatCreditHtml` in the fediverse plugin).
 
 When seeding or querying dynamic zones, populate the nested `file` (and `credit`, `items`) fields so consumers get real URLs.
 

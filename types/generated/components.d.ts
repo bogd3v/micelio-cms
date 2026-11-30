@@ -511,6 +511,7 @@ export interface SectionGallery extends Struct.ComponentSchema {
     eyebrow: Schema.Attribute.String
     group: Schema.Attribute.Component<'section.group', false>
     images: Schema.Attribute.Media<'images', true> & Schema.Attribute.Required
+    items: Schema.Attribute.Component<'shared.slide', true>
     title: Schema.Attribute.String
     tone: Schema.Attribute.Enumeration<['default', 'raised', 'accent']> &
       Schema.Attribute.DefaultTo<'default'>

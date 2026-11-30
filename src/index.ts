@@ -106,10 +106,11 @@ export default {
       return next()
     })
 
-    // Rejects image credits that break their license's attribution terms.
+    // Rejects image credits that break their license's attribution terms: an article's and the
+    // About page's blocks, and a page's sections (the items of a gallery).
     strapi.documents.use(async (context, next) => {
       if (
-        (context.uid === ARTICLE_UID || context.uid === ABOUT_UID) &&
+        (context.uid === ARTICLE_UID || context.uid === ABOUT_UID || context.uid === PAGE_UID) &&
         (context.action === 'create' || context.action === 'update')
       ) {
         const data = (context.params as { data?: Record<string, unknown> }).data

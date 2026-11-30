@@ -94,7 +94,7 @@ Use the shared components in `src/components/shared/`:
 
 - `shared.media` — single media file
 - `shared.slider` — gallery; `items` of `shared.slide` (file, caption, credit), `files` is legacy
-- `shared.image-credit` — author, source and license of an image (`shared.media.credit`, `shared.slide.credit`, article `coverCredit`)
+- `shared.image-credit` — author, source and license of an image (`shared.media.credit`, `shared.slide.credit` of a slider or a `section.gallery` item, article `coverCredit`)
 - `shared.rich-text` — rich text block
 - `shared.quote` — quote block
 - `shared.code` — highlighted code block (article `blocks` and page `sections`): `code`, `language` (an enumeration), `filename`, `highlight` (a JSON list of line numbers), `caption`

@@ -42,7 +42,8 @@
         "shared.rich-text",
         "shared.quote",
         "shared.media",
-        "shared.slider"
+        "shared.slider",
+        "section.gallery"
       ]
     },
     "seo": {

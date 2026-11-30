@@ -1,7 +1,8 @@
 /**
- * Shapes of the article `blocks` dynamic zone, as far as the checks and
- * transforms that read it need them. Every field is optional: a block only
- * carries the ones its component declares.
+ * Shapes of the blocks of a dynamic zone (an article's or the About page's
+ * `blocks`, a page's `sections`), as far as the checks and transforms that
+ * read them need them. Every field is optional: a block only carries the ones
+ * its component declares.
  */
 
 /** Attribution of an image: its license, author and the pages that prove them. */
@@ -24,6 +25,6 @@ export interface BodyBlock {
   caption?: string | null
   /** `shared.media`. */
   credit?: ImageCredit | null
-  /** `shared.slider`. */
+  /** `shared.slider` and `section.gallery`. */
   items?: { credit?: ImageCredit | null }[] | null
 }
