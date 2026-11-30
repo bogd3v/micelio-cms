@@ -423,6 +423,7 @@ export interface ApiAboutAbout extends Struct.SingleTypeSchema {
         'shared.quote',
         'shared.media',
         'shared.slider',
+        'section.gallery',
       ]
     > &
       Schema.Attribute.SetPluginOptions<{
@@ -529,6 +530,7 @@ export interface ApiArticleArticle extends Struct.CollectionTypeSchema {
         'shared.rich-text',
         'shared.slider',
         'shared.table',
+        'section.gallery',
       ]
     > &
       Schema.Attribute.SetPluginOptions<{

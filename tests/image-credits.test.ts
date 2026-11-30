@@ -3,9 +3,12 @@ import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { setPublicPermissions } from './helpers/permissions'
 import { migrateSliderItems } from '../src/migrations/slider-items'
+import { defaultSiteRelation } from '../src/utils/default-site'
 import type { Modules } from '@strapi/strapi'
 
 const ARTICLE_UID = 'api::article.article'
+const ABOUT_UID = 'api::about.about'
+const PAGE_UID = 'api::page.page'
 
 type ArticleInput = Modules.Documents.Params.Data.Input<typeof ARTICLE_UID>
 type CreditInput = NonNullable<ArticleInput['coverCredit']>
@@ -144,6 +147,60 @@ describe('Image captions and credits', () => {
         ],
       })
     ).rejects.toThrow(/needs sourceUrl \(blocks\.0\.items\.0\.credit\)/)
+  })
+
+  // A `section.gallery` takes `items` of `shared.slide`, each with its credit (#446).
+  it('refuses a gallery item whose credit breaks its license terms', async () => {
+    const galleryWith = (credit: CreditInput) => ({
+      __component: 'section.gallery' as const,
+      variant: 'grid' as const,
+      images: [images[0].id],
+      items: [
+        { file: images[1].id, credit: ownWork },
+        { file: images[2].id, credit },
+      ],
+    })
+
+    await expect(
+      create({ title: 'Gallery without author', blocks: [galleryWith({ ...ccBySa, author: ' ' })] })
+    ).rejects.toThrow(/cc-by-sa-4.0 needs author \(blocks\.0\.items\.1\.credit\)/)
+
+    await expect(
+      strapi.documents(ABOUT_UID).create({
+        data: {
+          title: 'Acerca de',
+          blocks: [galleryWith({ ...ccBySa, sourceUrl: 'commons.wikimedia.org' })],
+        },
+      })
+    ).rejects.toThrow(/sourceUrl .* must be an http\(s\) URL \(blocks\.0\.items\.1\.credit\)/)
+
+    await expect(
+      create({ title: 'Gallery with credits', blocks: [galleryWith(ccBySa)] })
+    ).resolves.toBeTruthy()
+  })
+
+  it('refuses a gallery item of a page whose credit breaks its license terms', async () => {
+    const page = async (credit: CreditInput) =>
+      strapi.documents(PAGE_UID).create({
+        data: {
+          title: 'Gallery page',
+          slug: `gallery-page-${credit.author ? 'with' : 'without'}-author`,
+          site: await defaultSiteRelation(strapi),
+          sections: [
+            {
+              __component: 'section.gallery' as const,
+              variant: 'masonry' as const,
+              images: [images[0].id],
+              items: [{ file: images[1].id, caption: 'Laguna', credit }],
+            },
+          ],
+        },
+      })
+
+    await expect(page({ ...ccBySa, author: '' })).rejects.toThrow(
+      /cc-by-sa-4.0 needs author \(sections\.0\.items\.0\.credit\)/
+    )
+    await expect(page(ccBySa)).resolves.toBeTruthy()
   })
 
   it('rejects a malformed URL', async () => {
