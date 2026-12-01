@@ -10,6 +10,8 @@
 - `REUSE`: `reuse lint`, the licence headers and `REUSE.toml`.
 - `Build`: `npm run build`.
 
+A new push to a pull request cancels the run before it: the runs of one pull request share a `concurrency` group. Any other run, the one `deploy.yml` calls on a push included, has a group of its own, so it is never cancelled and never waits behind another.
+
 A final job, `Check`, passes only when all of them did or were skipped by an input. Reported as `check / Check`, it is the check the ruleset "Protect main" requires. `dco.yml` and `scorecard.yml` call the reusable `dco.yml` and `scorecard.yml` the same way (the DCO check is reported as `dco / Signed-off-by`); `codeql.yml` (`analyze`), `contract.yml`, `demo-stacks.yml` and `release.yml` are this repository's own. Raise the pinned SHA in a pull request when the reusable workflows change.
 
 A finding of `npm audit` that cannot be fixed yet goes in `docs/DEPENDENCY_RISKS.md` with its reason, never silenced without one.
