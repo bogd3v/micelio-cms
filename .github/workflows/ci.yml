@@ -8,6 +8,12 @@ on:
     branches: [main, develop]
   workflow_call:
 
+# A new push to a pull request cancels the run before it. Any other run, the one deploy.yml
+# calls included, has a group of its own: never cancelled, never waiting.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
