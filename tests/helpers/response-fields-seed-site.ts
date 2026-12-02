@@ -44,6 +44,9 @@ export async function seedSite(
           primaryLink: { label: 'Go', url: '/a' },
           secondaryLink: { label: 'Other', url: '/b' },
           media: pageImage(cover),
+          background: pageImage(cover),
+          height: 'l',
+          badge: { text: 'Badge', icon: 'rocket' },
         },
         {
           __component: 'section.feature-grid',

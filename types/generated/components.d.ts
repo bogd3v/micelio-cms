@@ -537,16 +537,19 @@ export interface SectionGroup extends Struct.ComponentSchema {
 export interface SectionHero extends Struct.ComponentSchema {
   collectionName: 'components_section_heroes'
   info: {
-    description: 'Opening section: title, text, calls to action and media'
+    description: 'Opening section: title, text, calls to action, media and background'
     displayName: 'Hero'
     icon: 'landscape'
   }
   attributes: {
     align: Schema.Attribute.Enumeration<['start', 'center']> & Schema.Attribute.DefaultTo<'start'>
     anchor: Schema.Attribute.String
+    background: Schema.Attribute.Media<'images' | 'videos'>
+    badge: Schema.Attribute.Component<'section.hero-badge', false>
     blockId: Schema.Attribute.String
     eyebrow: Schema.Attribute.String
     group: Schema.Attribute.Component<'section.group', false>
+    height: Schema.Attribute.Enumeration<['s', 'm', 'l', 'full']> & Schema.Attribute.DefaultTo<'m'>
     iconStyle: Schema.Attribute.Enumeration<['outline', 'filled']> &
       Schema.Attribute.DefaultTo<'outline'>
     media: Schema.Attribute.Media<'images' | 'videos'>
@@ -559,6 +562,19 @@ export interface SectionHero extends Struct.ComponentSchema {
     variant: Schema.Attribute.Enumeration<['centered', 'split', 'full-bleed']> &
       Schema.Attribute.Required &
       Schema.Attribute.DefaultTo<'centered'>
+  }
+}
+
+export interface SectionHeroBadge extends Struct.ComponentSchema {
+  collectionName: 'components_section_hero_badges'
+  info: {
+    description: "A short label above the hero's title, with an optional icon; it renders only with a text"
+    displayName: 'Hero badge'
+    icon: 'priceTag'
+  }
+  attributes: {
+    icon: Schema.Attribute.String & Schema.Attribute.CustomField<'plugin::micelio.icon'>
+    text: Schema.Attribute.String
   }
 }
 
@@ -1403,6 +1419,7 @@ declare module '@strapi/strapi' {
       'section.gallery': SectionGallery
       'section.group': SectionGroup
       'section.hero': SectionHero
+      'section.hero-badge': SectionHeroBadge
       'section.link': SectionLink
       'section.logo': SectionLogo
       'section.logo-cloud': SectionLogoCloud

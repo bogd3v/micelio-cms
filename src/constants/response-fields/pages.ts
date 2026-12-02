@@ -123,6 +123,7 @@ const PAGE_SECTIONS: Record<string, Shape> = {
     anchor: 'surplus',
     tone: 'surplus',
     align: 'surplus',
+    height: 'surplus',
     iconStyle: 'surplus',
   },
   'section.feature-grid': {

@@ -1,0 +1,19 @@
+{
+  "collectionName": "components_section_hero_badges",
+  "info": {
+    "displayName": "Hero badge",
+    "icon": "priceTag",
+    "description": "A short label above the hero's title, with an optional icon; it renders only with a text"
+  },
+  "options": {},
+  "attributes": {
+    "text": {
+      "type": "string"
+    },
+    "icon": {
+      "type": "customField",
+      "customField": "plugin::micelio.icon",
+      "required": false
+    }
+  }
+}
