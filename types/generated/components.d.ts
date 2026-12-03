@@ -490,8 +490,10 @@ export interface SectionFeatureItem extends Struct.ComponentSchema {
     icon: 'star'
   }
   attributes: {
+    badges: Schema.Attribute.Component<'shared.badge', true>
     icon: Schema.Attribute.Media<'images'>
     itemId: Schema.Attribute.String
+    link: Schema.Attribute.Component<'section.link', false>
     text: Schema.Attribute.Text
     title: Schema.Attribute.String & Schema.Attribute.Required
   }
@@ -931,6 +933,21 @@ export interface SectionTestimonials extends Struct.ComponentSchema {
     variant: Schema.Attribute.Enumeration<['single', 'grid']> &
       Schema.Attribute.Required &
       Schema.Attribute.DefaultTo<'single'>
+  }
+}
+
+export interface SharedBadge extends Struct.ComponentSchema {
+  collectionName: 'components_shared_badges'
+  info: {
+    description: "A short label with an optional link and an icon of the catalogue or a brand's own mark, not both"
+    displayName: 'Badge'
+    icon: 'priceTag'
+  }
+  attributes: {
+    customIcon: Schema.Attribute.Media<'images'>
+    icon: Schema.Attribute.String & Schema.Attribute.CustomField<'plugin::micelio.icon'>
+    label: Schema.Attribute.String & Schema.Attribute.Required
+    url: Schema.Attribute.String
   }
 }
 
@@ -1435,6 +1452,7 @@ declare module '@strapi/strapi' {
       'section.stats': SectionStats
       'section.testimonial': SectionTestimonial
       'section.testimonials': SectionTestimonials
+      'shared.badge': SharedBadge
       'shared.code': SharedCode
       'shared.image-credit': SharedImageCredit
       'shared.media': SharedMedia

@@ -56,6 +56,18 @@ export async function seedSite(
           items: [1, 2, 3].map((n) => ({ icon: avatar, title: `Feature ${n}`, text: 'Text' })),
         },
         {
+          __component: 'section.feature-grid',
+          title: 'Features with link and badges',
+          items: [1, 2, 3].map((n) => ({
+            title: `Linked feature ${n}`,
+            link: { label: 'Go', url: '/a' },
+            badges: [
+              { label: 'Badge', icon: 'rocket', url: '/b' },
+              { label: 'Mark', customIcon: pageImage(cover) },
+            ],
+          })),
+        },
+        {
           __component: 'section.media-showcase',
           variant: 'left',
           title: 'Showcase',

@@ -1,0 +1,29 @@
+{
+  "collectionName": "components_shared_badges",
+  "info": {
+    "displayName": "Badge",
+    "icon": "priceTag",
+    "description": "A short label with an optional link and an icon of the catalogue or a brand's own mark, not both"
+  },
+  "options": {},
+  "attributes": {
+    "label": {
+      "type": "string",
+      "required": true
+    },
+    "icon": {
+      "type": "customField",
+      "customField": "plugin::micelio.icon",
+      "required": false
+    },
+    "customIcon": {
+      "type": "media",
+      "multiple": false,
+      "allowedTypes": ["images"]
+    },
+    "url": {
+      "type": "string",
+      "regex": "^(https?://\\S+|mailto:\\S+|/\\S*)$"
+    }
+  }
+}
