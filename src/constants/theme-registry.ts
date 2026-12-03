@@ -37,5 +37,8 @@ export const THEME_DIGEST_PATTERN = /^sha256:[0-9a-f]{64}$/
 /** Longest version string accepted. */
 export const THEME_VERSION_MAX_LENGTH = 128
 
-/** Code of the admin role that may change the theme and read the picker (ADR 0009, "Who may change the theme"). */
+/** Code of the admin role that always may change the theme, and the only one that reads the picker (ADR 0009, "Who may change the theme"). */
 export const SUPER_ADMIN_ROLE_CODE = 'strapi-super-admin'
+
+/** The admin permission "Change the theme of a site", which the core registers and a Super Admin may give to a role. The core does not export its name. */
+export const THEMES_MANAGE_PERMISSION = 'plugin::micelio.themes.manage'

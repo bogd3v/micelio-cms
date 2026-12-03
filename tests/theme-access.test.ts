@@ -1,4 +1,6 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from '@jest/globals'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from '@jest/globals'
 import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { restrictThemeToSuperAdmin } from '../src/migrations/theme-permissions'
@@ -11,14 +13,17 @@ import {
 import { SITE_UID } from '@micelio/strapi-plugin-core/strapi-server'
 import { startFakeRegistry, type FakeRegistry } from './helpers/fake-registry'
 
-// Who may change the theme and read the registry's picker (micelio-cms#97, micelio ADR 0009,
-// "Who may change the theme"): the Super Admin only. Editor, Author and every API token cannot.
+// Who may change the theme (micelio-cms#97 and #579, micelio ADR 0009, "Who may change the theme"):
+// the Super Admin, and any role to which a Super Admin gave `plugin::micelio.themes.manage`. Editor
+// and Author cannot until then, and an API token never can. The registry's picker is the Super
+// Admin's only.
 
 // The action of the alias route `GET /api/site-setting`, which the content API tokens hold.
 const SITE_SETTING_ACTION = 'api::site-setting.site-setting'
 const PASSWORD = 'Theme-access-1'
 const UPDATE = 'plugin::content-manager.explorer.update'
 const CREATE = 'plugin::content-manager.explorer.create'
+const MANAGE = 'plugin::micelio.themes.manage'
 const PIN = { themeId: 'alpha', themeVersion: '1.0.0', themeDigest: `sha256:${'1'.repeat(64)}` }
 const FRONTEND_KEY = 'theme-access-frontend-0123456789abcdef0123456789'
 const BUILD_KEY = 'theme-access-build-0123456789abcdef0123456789abcd'
@@ -46,6 +51,24 @@ const REQUIRED_FIELDS = [
   ...Object.keys(REQUIRED.modules).map((key) => `modules.${key}`),
 ]
 const OTHER = { themeId: 'beta', themeVersion: '0.3.0', themeDigest: `sha256:${'6'.repeat(64)}` }
+const THEME_FIELDS = [
+  'theme.themeId',
+  'theme.themeVersion',
+  'theme.themeDigest',
+  'theme.defaultMode',
+  'theme.displayFont',
+]
+const ACCENT_FIELDS = ['theme.accentOverrides.mode', 'theme.accentOverrides.color']
+/** A theme with every field set. The accents are not in the order of their modes. */
+const FULL = {
+  ...PIN,
+  defaultMode: 'dark',
+  displayFont: 'fraunces',
+  accentOverrides: [
+    { mode: 'light', color: '#0a5f38' },
+    { mode: 'dark', color: '#7fd1a5' },
+  ],
+}
 
 describe('Who may change the theme', () => {
   const http = () => request(strapi.server.httpServer)
@@ -70,31 +93,30 @@ describe('Who may change the theme', () => {
     const res = await http().post('/admin/login').send({ email, password: PASSWORD }).expect(200)
     return res.body.data.token ?? res.body.data.accessToken
   }
-  /** A user with a role the test creates now, after boot, with every field of the site settings. */
-  async function signInWithNewRole(): Promise<string> {
+  /**
+   * A user with a role the test creates now, after boot, with every field of the site settings (of
+   * the theme, the ones in `themeFields`) and, with `canManage`, the themes permission.
+   */
+  async function signInWithNewRole({
+    themeFields = THEME_FIELDS,
+    canManage = false,
+    locales = ['en'],
+  } = {}): Promise<string> {
     counter += 1
     const role = await strapi.service('admin::role').create({
       name: `Late role ${counter}`,
       description: 'Created after boot',
     })
-    const everyField = [
-      'name',
-      ...REQUIRED_FIELDS,
-      'theme.themeId',
-      'theme.themeVersion',
-      'theme.themeDigest',
-      'theme.defaultMode',
-      'theme.displayFont',
-    ]
-    await strapi.service('admin::role').assignPermissions(
-      role.id,
-      [CREATE, UPDATE].map((action) => ({
+    const everyField = ['name', ...REQUIRED_FIELDS, ...themeFields]
+    await strapi.service('admin::role').assignPermissions(role.id, [
+      ...[CREATE, UPDATE].map((action) => ({
         action,
         subject: SITE_UID,
-        properties: { fields: everyField, locales: ['en'] },
+        properties: { fields: everyField, locales },
         conditions: [],
-      }))
-    )
+      })),
+      ...(canManage ? [{ action: MANAGE, subject: null, properties: {}, conditions: [] }] : []),
+    ])
     const email = `theme-late-${counter}@example.test`
     await strapi.service('admin::user').create({
       email,
@@ -108,7 +130,11 @@ describe('Who may change the theme', () => {
     return res.body.data.token ?? res.body.data.accessToken
   }
   /** An admin API token owned by the Super Admin, allowed to update the whole site settings. */
-  async function adminTokenWithUpdate(actions = [UPDATE]): Promise<string> {
+  async function adminTokenWithUpdate(
+    actions = [UPDATE],
+    canManage = false,
+    locales = ['en']
+  ): Promise<string> {
     counter += 1
     const role = await strapi.db
       .query('admin::role')
@@ -128,21 +154,24 @@ describe('Who may change the theme', () => {
         description: 'Updates the site settings',
         lifespan: null,
         adminUserOwner: owner.id,
-        adminPermissions: actions.map((action) => ({
-          action,
-          subject: SITE_UID,
-          properties: {
-            fields: [
-              'name',
-              ...REQUIRED_FIELDS,
-              'theme.themeId',
-              'theme.themeVersion',
-              'theme.themeDigest',
-            ],
-            locales: ['en'],
-          },
-          conditions: [],
-        })),
+        adminPermissions: [
+          ...actions.map((action) => ({
+            action,
+            subject: SITE_UID,
+            properties: {
+              fields: [
+                'name',
+                ...REQUIRED_FIELDS,
+                'theme.themeId',
+                'theme.themeVersion',
+                'theme.themeDigest',
+              ],
+              locales,
+            },
+            conditions: [],
+          })),
+          ...(canManage ? [{ action: MANAGE, subject: null, properties: {}, conditions: [] }] : []),
+        ],
       },
       owner
     )
@@ -164,6 +193,17 @@ describe('Who may change the theme', () => {
       name: string
       theme: Record<string, unknown> | null
     }>
+  /** The stored theme with its accents, row ids included. */
+  const storedTheme = async () =>
+    (
+      (await strapi.db.query(SITE_UID).findOne({
+        where: { locale: 'en' },
+        populate: { theme: { populate: ['accentOverrides'] } },
+      })) as { theme: Record<string, unknown> & { accentOverrides: Record<string, unknown>[] } }
+    ).theme
+  /** Stores a theme outside a request, where the guard does not look. */
+  const storeTheme = async (theme: Record<string, unknown>) =>
+    documents().update({ documentId: await documentId(), locale: 'en', data: { theme } })
   const documents = () =>
     strapi.documents(SITE_UID as never) as unknown as { update(params: object): Promise<unknown> }
   /** The Content Manager route of the default site's entry, in English. */
@@ -281,7 +321,7 @@ describe('Who may change the theme', () => {
           })
         }
         const guarded = await saveAs(code, { name: `Guarded ${code}`, theme: OTHER })
-        expect(guarded.status).toBe(200)
+        expect(guarded.status).toBe(403)
         expect((await settings()).theme).toMatchObject(PIN)
 
         await restrictThemeToSuperAdmin(strapi)
@@ -296,13 +336,14 @@ describe('Who may change the theme', () => {
 
     it('keeps the theme as it was when a role created after boot, with the theme fields, saves it', async () => {
       const token = await signInWithNewRole()
+      const before = await settings()
       const res = await http()
         .put(await siteEntry())
         .set(as(token))
         .send({ name: 'Edited by a late role', theme: OTHER })
-      expect(res.status).toBe(200)
+      expect(res.status).toBe(403)
       const after = await settings()
-      expect(after.name).toBe('Edited by a late role')
+      expect(after.name).toBe(before.name)
       expect(after.theme).toMatchObject(PIN)
     })
 
@@ -314,13 +355,358 @@ describe('Who may change the theme', () => {
         .post(`/content-manager/collection-types/${SITE_UID}/clone/${source}?locale=en`)
         .set(as(token))
         .send({ name: 'Cloned by a late role', ...REQUIRED, theme: OTHER })
-      expect(res.status).toBe(200)
+      expect(res.status).toBe(403)
       const rows = (await strapi.db.query(SITE_UID).findMany({ populate: ['theme'] })) as {
         theme: { themeId: string | null } | null
       }[]
       await dropClones(source)
       expect(rows.some((row) => row.theme?.themeId === OTHER.themeId)).toBe(false)
-      expect(rows.length).toBe(before + 1)
+      expect(rows.length).toBe(before)
+    })
+
+    it('a role with the themes permission activates and reverts a theme, and the site holds it', async () => {
+      // The frontend of the site: `alpha` is the active theme, and the registry offers `beta`.
+      const answers: Record<string, unknown> = {
+        '/api/theme/status': {
+          active: {
+            id: PIN.themeId,
+            version: PIN.themeVersion,
+            digest: 'active',
+            packageDigest: PIN.themeDigest,
+          },
+          available: { builtIn: [] },
+        },
+        '/api/theme/catalogue': {
+          installed: [],
+          registry: [
+            {
+              id: OTHER.themeId,
+              versions: [{ version: OTHER.themeVersion, digest: OTHER.themeDigest, runs: true }],
+            },
+          ],
+        },
+      }
+      const frontend = createServer((req, res) => {
+        const answer = answers[req.url ?? '']
+        res.statusCode = answer ? 200 : 404
+        res.setHeader('content-type', 'application/json')
+        res.end(JSON.stringify(answer ?? {}))
+      })
+      await new Promise<void>((resolve) => {
+        frontend.listen(0, '127.0.0.1', resolve)
+      })
+      const site = (await strapi.db.query(SITE_UID).findOne({ where: { locale: 'en' } })) as {
+        url: string | null
+      }
+      const storeUrl = async (url: string | null) =>
+        documents().update({ documentId: await documentId(), locale: 'en', data: { url } })
+      try {
+        await storeUrl(`http://127.0.0.1:${(frontend.address() as AddressInfo).port}`)
+        // The state of every role after a boot: no theme field of the site, the permission only.
+        const token = await signInWithNewRole({ themeFields: [], canManage: true })
+        const activated = await http()
+          .post('/micelio/themes/activate')
+          .set(as(token))
+          .send({ id: OTHER.themeId, version: OTHER.themeVersion })
+        expect(activated.status).toBe(200)
+        expect(activated.body.data).toMatchObject({ before: PIN, after: OTHER })
+        expect((await settings()).theme).toMatchObject(activated.body.data.after)
+
+        const reverted = await http().post('/micelio/themes/revert').set(as(token)).send({})
+        expect(reverted.status).toBe(200)
+        expect(reverted.body.data).toMatchObject({ before: OTHER, after: PIN })
+        expect((await settings()).theme).toMatchObject(reverted.body.data.after)
+      } finally {
+        await storeUrl(site.url)
+        await new Promise((resolve) => {
+          frontend.close(resolve)
+        })
+      }
+    })
+
+    it('a role with the themes permission changes the theme in the Content Manager', async () => {
+      const token = await signInWithNewRole({ canManage: true })
+      const res = await http()
+        .put(await siteEntry())
+        .set(as(token))
+        .send({ name: 'Edited with the permission', theme: OTHER })
+      expect(res.status).toBe(200)
+      const after = await settings()
+      expect(after.name).toBe('Edited with the permission')
+      expect(after.theme).toMatchObject(OTHER)
+    })
+
+    it('refuses a save of the Content Manager that would change the theme without the permission, and stores nothing', async () => {
+      await storeTheme(FULL)
+      const token = await signInWithNewRole({ themeFields: [...THEME_FIELDS, ...ACCENT_FIELDS] })
+      const source = await documentId()
+      const before = await settings()
+      const count = await strapi.db.query(SITE_UID).count({})
+      const collection = `/content-manager/collection-types/${SITE_UID}`
+      const stored = await storedTheme()
+      const saves: [string, () => ReturnType<ReturnType<typeof http>['put']>, unknown][] = []
+      const update = () => http().put(`${collection}/${source}?locale=en`)
+      const create = () => http().post(`${collection}?locale=en`)
+      const clone = () => http().post(`${collection}/clone/${source}?locale=en`)
+      for (const [what, theme] of [
+        ['another theme', OTHER],
+        ['no theme', null],
+        ['another accent', { ...FULL, accentOverrides: [{ mode: 'dark', color: '#ffffff' }] }],
+        ['no accents', { ...FULL, accentOverrides: [] }],
+        ['an emptied field', { ...stored, displayFont: null }],
+      ] as const) {
+        saves.push([`update, ${what}`, update, theme], [`clone, ${what}`, clone, theme])
+      }
+      // A new row is written from what is sent, so a field left out would be emptied.
+      saves.push(['update, the pin only', update, PIN])
+      // A new site has no theme, so only a theme is a change.
+      saves.push(['create, another theme', create, OTHER])
+
+      for (const [what, save, theme] of saves) {
+        const res = await save()
+          .set(as(token))
+          // The default site refuses `isDefault: false`, which a new site carries.
+          .send({ ...(what.startsWith('update') ? {} : REQUIRED), name: 'Not stored', theme })
+        expect([what, res.status]).toEqual([what, 403])
+        expect(res.body).toEqual({
+          data: null,
+          error: {
+            status: 403,
+            name: 'PolicyError',
+            message: expect.stringContaining(MANAGE),
+            details: {},
+          },
+        })
+        expect([what, await strapi.db.query(SITE_UID).count({})]).toEqual([what, count])
+        expect([what, await settings()]).toEqual([what, before])
+        expect([what, await storedTheme()]).toEqual([what, stored])
+      }
+    })
+
+    it('saves the other fields for a role without the permission that sends the stored theme back', async () => {
+      await storeTheme(FULL)
+      const stored = await storedTheme()
+      const withoutIds = {
+        ...stored,
+        id: undefined, // not in the JSON that is sent
+        accentOverrides: stored.accentOverrides.map(({ mode, color }) => ({ mode, color })),
+      }
+      const every = await signInWithNewRole({ themeFields: [...THEME_FIELDS, ...ACCENT_FIELDS] })
+      const some = await signInWithNewRole({
+        themeFields: ['theme.themeId', ...ACCENT_FIELDS],
+      })
+      for (const [what, token, theme] of [
+        ['as the API answers it', every, stored],
+        [
+          // The admin's form adds a key to each item of a list.
+          'as the form sends it',
+          every,
+          {
+            ...stored,
+            accentOverrides: stored.accentOverrides.map((item, index) => ({
+              ...item,
+              __temp_key__: `a${index}`,
+            })),
+          },
+        ],
+        // The Customize page sends no row ids, and the accents by mode.
+        [
+          'as the Customize page sends it',
+          every,
+          { ...withoutIds, accentOverrides: [...withoutIds.accentOverrides].reverse() },
+        ],
+        ['a part of the stored row', every, { id: stored.id, themeId: FULL.themeId }],
+        // Strapi drops the fields this role may not write before the guard sees them.
+        ['by a role with some of its fields', some, withoutIds],
+      ] as const) {
+        const res = await http()
+          .put(await siteEntry())
+          .set(as(token))
+          .send({ name: `Saved ${what}`, theme })
+        expect([what, res.status]).toEqual([what, 200])
+        expect((await settings()).name).toBe(`Saved ${what}`)
+        expect([what, await storedTheme()]).toEqual([what, stored])
+      }
+
+      // An empty field equals an absent one, and a site with no theme has nothing to lose.
+      await storeTheme(PIN)
+      const empty = { ...PIN, defaultMode: '', displayFont: null, accentOverrides: [] }
+      const res = await http()
+        .put(await siteEntry())
+        .set(as(every))
+        .send({ name: 'Saved with empty fields', theme: empty })
+      expect(res.status).toBe(200)
+      expect((await settings()).theme).toMatchObject(PIN)
+
+      const source = await documentId()
+      const created = await http()
+        .post(`/content-manager/collection-types/${SITE_UID}?locale=en`)
+        .set(as(every))
+        .send({ ...REQUIRED, name: 'Created without a theme', theme: null })
+      await dropClones(source)
+      expect(created.status).toBe(201)
+    })
+
+    it.each([
+      ['without the permission', false],
+      ['with the permission', true],
+    ])(
+      'a clone by a role %s that may not write the theme fields keeps the theme of its source',
+      async (_who, canManage) => {
+        await storeTheme(FULL)
+        // Strapi sends an empty value for each field the role may not write: nobody sent those.
+        const token = await signInWithNewRole({ themeFields: [], canManage })
+        const source = await documentId()
+        const res = await http()
+          .post(`/content-manager/collection-types/${SITE_UID}/clone/${source}?locale=en`)
+          .set(as(token))
+          .send({ ...REQUIRED, name: 'Cloned without the theme fields', theme: OTHER })
+        const cloned = (await strapi.db.query(SITE_UID).findOne({
+          where: { documentId: { $ne: source } },
+          populate: { theme: { populate: ['accentOverrides'] } },
+        })) as { theme: unknown } | null
+        await dropClones(source)
+        expect(res.status).toBe(200)
+        expect(cloned?.theme).toMatchObject(FULL)
+      }
+    )
+
+    describe('a create on a site that already exists', () => {
+      const ALL_FIELDS = [...THEME_FIELDS, ...ACCENT_FIELDS]
+      const LOCALES = ['en', 'fr']
+      const defaultSite = { id: '' }
+      let site = ''
+
+      /** The theme of every row of the site, without the ids of the rows. */
+      const themes = async () => {
+        const rows = (await strapi.db.query(SITE_UID).findMany({
+          where: { documentId: site },
+          populate: { theme: { populate: ['accentOverrides'] } },
+          orderBy: { id: 'asc' },
+        })) as { locale: string; theme: typeof FULL | null }[]
+        return rows.map(({ locale, theme }) => ({
+          locale,
+          theme: theme && {
+            themeId: theme.themeId,
+            themeVersion: theme.themeVersion,
+            themeDigest: theme.themeDigest,
+            defaultMode: theme.defaultMode,
+            displayFont: theme.displayFont,
+            accentOverrides: theme.accentOverrides.map(({ mode, color }) => ({ mode, color })),
+          },
+        }))
+      }
+      const create = (token: string, data: Record<string, unknown>) =>
+        http()
+          .post(`/content-manager/collection-types/${SITE_UID}?locale=fr`)
+          .set(as(token))
+          .send({ ...REQUIRED, name: 'Site en français', locale: 'fr', documentId: site, ...data })
+      const IN_EN = { locale: 'en', theme: FULL }
+      const IN_FR = { locale: 'fr', theme: FULL }
+
+      beforeAll(async () => {
+        await strapi.plugin('i18n').service('locales').create({ code: 'fr', name: 'French (fr)' })
+        defaultSite.id = await documentId()
+      })
+      afterAll(async () => {
+        const locales = strapi.plugin('i18n').service('locales')
+        await locales.delete({ id: (await locales.findByCode('fr')).id })
+      })
+      beforeEach(async () => {
+        const created = (await strapi.documents(SITE_UID as never).create({
+          locale: 'en',
+          data: { ...REQUIRED, name: 'Second site', theme: FULL },
+        } as never)) as { documentId: string }
+        site = created.documentId
+      })
+      afterEach(async () => {
+        await dropClones(defaultSite.id)
+      })
+
+      it.each([
+        ['with the theme fields', { themeFields: ALL_FIELDS }],
+        ['with some of the theme fields', { themeFields: ['theme.themeId'] }],
+        ['without the theme fields', { themeFields: [] as string[] }],
+        ['with the permission and no theme field', { themeFields: [], canManage: true }],
+        ['with the permission and the theme fields', { themeFields: ALL_FIELDS, canManage: true }],
+      ])('keeps the theme in every language when a role %s sends none', async (_who, options) => {
+        const token = await signInWithNewRole({ ...options, locales: LOCALES })
+        const res = await create(token, {})
+        expect([res.status, await themes()]).toEqual([201, [IN_EN, IN_FR]])
+      })
+
+      it('keeps the theme in every language when an admin token sends none, and refuses one that sends it', async () => {
+        const key = await adminTokenWithUpdate([UPDATE, CREATE], true, LOCALES)
+        for (const theme of [null, OTHER, FULL]) {
+          expect((await create(key, { theme })).status).toBe(403)
+          expect(await themes()).toEqual([IN_EN])
+        }
+        const res = await create(key, {})
+        expect([res.status, await themes()]).toEqual([201, [IN_EN, IN_FR]])
+      })
+
+      it('refuses a theme that is not the stored one without the permission, and stores nothing', async () => {
+        const token = await signInWithNewRole({ themeFields: ALL_FIELDS, locales: LOCALES })
+        const [row] = (await strapi.db.query(SITE_UID).findMany({
+          where: { documentId: site },
+          populate: ['theme'],
+        })) as { theme: { id: number } }[]
+        for (const [what, theme] of [
+          ['another theme', OTHER],
+          ['no theme', null],
+          ['a part of the theme', PIN],
+          ['a part of the theme, with its row id', { id: row!.theme.id, ...PIN }],
+        ] as const) {
+          const res = await create(token, { theme })
+          expect([what, res.status]).toEqual([what, 403])
+          expect(res.body.error.message).toContain(MANAGE)
+          expect([what, await themes()]).toEqual([what, [IN_EN]])
+        }
+        const res = await create(token, { theme: FULL })
+        expect([res.status, await themes()]).toEqual([201, [IN_EN, IN_FR]])
+      })
+
+      it.each([
+        ['a list', (id: string) => [id]],
+        ['a list in a list', (id: string) => [[id]]],
+      ])('keeps the theme when the id comes as %s', async (_what, form) => {
+        const token = await signInWithNewRole({ themeFields: [], locales: LOCALES })
+        await create(token, { documentId: form(site) })
+        const [first, ...others] = await themes()
+        expect(first).toEqual(IN_EN)
+        expect(others.every(({ theme }) => theme !== null)).toBe(true)
+      })
+
+      it('stores the theme a role with the permission sends', async () => {
+        const token = await signInWithNewRole({
+          themeFields: ALL_FIELDS,
+          canManage: true,
+          locales: LOCALES,
+        })
+        const res = await create(token, { theme: OTHER })
+        expect(res.status).toBe(201)
+        expect((await themes()).map(({ theme }) => theme?.themeId)).toEqual(['beta', 'beta'])
+      })
+    })
+
+    it('drops the theme from a write outside the Content Manager, for a session without the permission', async () => {
+      const state = {
+        auth: { strategy: { name: 'admin' } },
+        user: { roles: [{ code: 'strapi-editor' }] },
+        userAbility: { can: () => false },
+        route: { info: { pluginName: 'micelio' } },
+      }
+      const id = await documentId()
+      await strapi.requestContext.run({ state, request: { headers: {} } } as never, async () => {
+        await documents().update({
+          documentId: id,
+          locale: 'en',
+          data: { name: 'Written by a plugin', theme: OTHER },
+        })
+      })
+      const after = await settings()
+      expect(after.name).toBe('Written by a plugin')
+      expect(after.theme).toMatchObject(PIN)
     })
 
     it('takes the theme, and only the theme, out of the fields Editor and Author write', async () => {
@@ -452,6 +838,20 @@ describe('Who may change the theme', () => {
         .send({ name: 'Cloned by an admin token', ...REQUIRED, theme: OTHER })
       expect(res.status).toBe(403)
       expect(await strapi.db.query(SITE_UID).count({})).toBe(before)
+    })
+
+    it('refuses an admin token that sends the theme, with the themes permission too', async () => {
+      const key = await adminTokenWithUpdate([UPDATE], true)
+      const before = await settings()
+      // The stored theme too: a token may not send it at all.
+      for (const theme of [OTHER, PIN]) {
+        const res = await http()
+          .put(await siteEntry())
+          .set(as(key))
+          .send({ name: 'Edited by an admin token', theme })
+        expect(res.status).toBe(403)
+        expect(await settings()).toEqual(before)
+      }
     })
 
     it('takes the theme out of the stored permissions of an admin token', async () => {
