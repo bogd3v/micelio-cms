@@ -153,7 +153,8 @@ export default {
       return next()
     })
 
-    // Only the Super Admin changes the theme, whatever the stored permissions say (#97).
+    // Only the Super Admin, or a role with the themes permission, changes the theme, whatever the
+    // stored field permissions say (#97, #579).
     restrictThemeWrites(strapi)
 
     // The input of the site's theme.themeId lists the registry's themes (src/admin/components/ThemePicker.tsx).
@@ -301,7 +302,8 @@ export default {
       strapi.log.info(`[site-settings] revoked ${siteSettingPermissions} role permissions`)
     }
 
-    // Only the Super Admin changes the theme (ADR 0009): after Strapi has created its admin roles.
+    // Only the Super Admin keeps the theme fields of the site (ADR 0009); a role with the themes
+    // permission uses the Themes page. After Strapi has created its admin roles.
     const themePermissions = await restrictThemeToSuperAdmin(strapi)
     if (themePermissions > 0) {
       strapi.log.info(`[roles] took the theme out of ${themePermissions} admin role permissions`)

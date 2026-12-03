@@ -49,20 +49,37 @@ Since 0.7 the site settings are the attributes of the default site (`plugin::mic
   when a theme was refused, why (`LastRebuild.tsx`; the flow is in
   [demo-instances.md](demo-instances.md#the-builders-last-run-405)).
 
-**Who may change it.** Only the Super Admin (ADR 0009, "Who may change the theme"), in two layers.
+**Who may change it.** The Super Admin, and any role to which a Super Admin gave the admin permission
+`plugin::micelio.themes.manage` ("Change the theme of a site", registered by the core; ADR 0009, "Who
+may change the theme"). An API token never may, whatever its permissions. Two layers enforce it.
 
 - Stored permissions. `restrictThemeToSuperAdmin` (`src/migrations/theme-permissions.ts`) runs on
   every boot and removes `theme` and `theme.*` from the `fields` of `create` and `update` on the
   the site (`plugin::micelio.site`) for every admin role and admin API token but those of Super Admin. Editor and Author
-  keep editing the rest, and the content manager drops the theme from what they send.
+  keep editing the rest, and the content manager drops the theme from what they send, with no error.
+  A role with the permission loses the fields too: it changes the theme on the Themes page.
 - Write time. The stored permissions are only as fresh as the last boot, so `restrictThemeWrites`
   (`src/utils/theme-access.ts`, a Document Service middleware) checks every `create`, `update` and
   `clone` during a request. These are the only Document Service actions that carry `data`; the
   content manager's clone route does not check the kind of the model.
-- A role created or edited in the admin after boot has `theme` dropped from what it sends.
-- Any API token (content API or admin, whoever owns it) that sends `theme` gets 403.
-- Calls outside a request (boot, seeding) are not checked.
-- The picker route answers 403 to any other role and 401 without an admin session.
+  - An admin session of the Super Admin, or with the permission, writes the theme: in the Content
+    Manager and through the core's `POST /micelio/themes/activate` and `/revert`.
+  - Any other admin session (a role given the theme fields since the last boot) whose save in the
+    Content Manager would change the theme gets `403`, with a message that names the permission, and
+    nothing of the save is stored. The fields of `theme` are compared with the stored ones (the
+    source's in a clone, the site's in a create on one that exists, none in a new site): the ids of component rows and the order of the accent
+    overrides do not count, and an empty, `null` or absent field is the same. The whole form with the
+    stored theme still saves the other fields.
+  - The same session writing outside the Content Manager's routes has `theme` dropped.
+  - Any API token (content API or admin, whoever owns it) that sends `theme` gets `403`, even when it
+    is the stored one.
+  - A save that sends no theme keeps the stored one in every language of the site, whoever sends it
+    and whether it is a `create` or an `update`. A `create` on a site that already exists follows the
+    rules above, compared with the theme of that site.
+  - Calls outside a request (boot, seeding) are not checked.
+- A clone by a role that may not write the theme fields keeps the theme of its source: Strapi sends
+  an empty value for each of those fields, and the guard removes them.
+- The picker route answers 403 to any role but the Super Admin's, the permission included, and 401 without an admin session.
 - No content API token has `update` of the site (the alias route reads only, and the core's `GET /api/micelio/sites` too): `src/migrations/api-tokens.ts` grants
   `find` only (`tests/theme-access.test.ts`).
 - A change of the site fires the rebuild hook like any other save (`src/utils/rebuild-hook.ts` listens to `plugin::micelio.site`).

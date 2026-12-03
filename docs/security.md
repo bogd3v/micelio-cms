@@ -11,12 +11,16 @@ In scope: the code and configuration of this repository, including:
 - Custom API routes, controllers and services (`src/api`), such as search, popular articles and the drafts list
 - Access control: drafts restricted to editors, site settings (`GET /api/site-setting`, answered from the default site) and subscribers readable only with the frontend's API token ([`API_TOKENS.md`](API_TOKENS.md)), `DELETE /api/users/me`, the Editor role, comment visibility middlewares
 - The `fediverse` plugin (ActivityPub inbox, HTTP signatures, federated replies)
-- Who may change the theme: only the Super Admin role. Editor, Author, any role created later and
-  any API token cannot write the `theme` of the site (`plugin::micelio.site`).
+- Who may change the theme: the Super Admin, and any role to which a Super Admin gave the admin
+  permission `plugin::micelio.themes.manage` ("Change the theme of a site"). Strapi gives it to the
+  Super Admin only, so Editor, Author and any role created later cannot write the `theme` of the site
+  (`plugin::micelio.site`) until then. An API token never can, whatever its permissions.
   - Stored permissions are narrowed on every boot (`src/migrations/theme-permissions.ts`, admin
     roles and admin API tokens).
-  - Every write is checked while the request runs (`src/utils/theme-access.ts`): the theme is
-    dropped from an admin session without the role, and a token that sends it gets 403.
+  - Every write is checked while the request runs (`src/utils/theme-access.ts`): a save in the
+    Content Manager that would change the theme gets 403 from an admin session without the
+    permission and stores nothing, any other write of that session loses the theme, and a token that
+    sends it gets 403. A save that sends no theme keeps the stored one in every language.
   - The theme picker's admin route answers only the Super Admin, and the content API tokens have
     `find` only on the site settings (`src/migrations/api-tokens.ts`; micelio's `docs/security.md`
     must match).

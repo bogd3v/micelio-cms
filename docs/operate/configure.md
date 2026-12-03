@@ -209,7 +209,7 @@ REBUILD_STATUS_FILE=/build-status/last-run   # empty (the default): nothing is r
   and replaces the whole file when the run ends.
 - The CMS needs the file read-only, in a volume the builder can write.
   `compose.static.yml` and `compose.landing.yml` set all of this up.
-- Only the Super Admin, the role that may change the theme, reads it
+- Only the Super Admin reads it
   (`GET /theme-picker/last-rebuild` of the admin API; no API token reaches it).
 - A failed run shows the reasons and, when the builder said so and the output held a site, that
   the previous site is kept in the output volume (kept, not necessarily served).
