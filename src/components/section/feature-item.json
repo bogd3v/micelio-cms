@@ -21,6 +21,16 @@
     },
     "text": {
       "type": "text"
+    },
+    "link": {
+      "type": "component",
+      "repeatable": false,
+      "component": "section.link"
+    },
+    "badges": {
+      "type": "component",
+      "repeatable": true,
+      "component": "shared.badge"
     }
   }
 }

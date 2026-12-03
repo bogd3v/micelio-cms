@@ -32,6 +32,7 @@ import { hashUserTokens } from './migrations/hash-user-tokens'
 import { ABOUT_UID, ARTICLE_STAT_UID, ARTICLE_UID, PAGE_UID } from './constants/uids'
 import { isUmamiConfigured } from './api/article-stat/utils/umami-client'
 import type { UmamiConfig } from './types/article-stat'
+import { refuseBadgesWithBothIcons } from './utils/badge-icons'
 import { assertImageCreditsValid } from './utils/image-credit'
 import { assertAccentOverridesValid } from './utils/site-theme'
 import { assertSecurityContactValid } from './utils/site-security-contact'
@@ -131,6 +132,9 @@ export default {
       }
       return next()
     })
+
+    // Rejects a badge with both an icon and a custom icon, in a page and in a reusable block.
+    refuseBadgesWithBothIcons(strapi)
 
     // Rejects incomplete accent overrides, two overrides for one mode, an unknown timezone
     // and a malformed security contact.
