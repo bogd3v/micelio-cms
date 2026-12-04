@@ -78,7 +78,7 @@ jobs:
       - name: Resolve the builder
         id: builder
         env:
-          BUILDER_TAG: ghcr.io/bogd3v/micelio-builder:0.9
+          BUILDER_TAG: ghcr.io/bogd3v/micelio-builder:0.10
         run: |
           digest=$(docker buildx imagetools inspect "$BUILDER_TAG" --format '{{ .Manifest.Digest }}')
           echo "image=ghcr.io/bogd3v/micelio-builder@${digest}" >> "$GITHUB_OUTPUT"
@@ -129,7 +129,7 @@ jobs:
       - name: Resolve the frontend
         id: frontend
         env:
-          FRONTEND_TAG: ghcr.io/bogd3v/micelio:0.9
+          FRONTEND_TAG: ghcr.io/bogd3v/micelio:0.10
         run: |
           digest=$(docker buildx imagetools inspect "$FRONTEND_TAG" --format '{{ .Manifest.Digest }}')
           echo "image=ghcr.io/bogd3v/micelio@${digest}" >> "$GITHUB_OUTPUT"
