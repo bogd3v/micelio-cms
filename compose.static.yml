@@ -81,7 +81,7 @@ services:
   # builder-last-run.sh runs the builder and keeps how the run
   # ended (exit code, time, the reason of a refused theme) in demo-build-status, for the admin (#405).
   build:
-    image: ${MICELIO_BUILDER_IMAGE:-ghcr.io/bogd3v/micelio-builder:0.9}
+    image: ${MICELIO_BUILDER_IMAGE:-ghcr.io/bogd3v/micelio-builder:0.10}
     network_mode: service:cms
     # Both containers that share demo-site disable the SELinux label, or the volume keeps the first one's.
     security_opt: [label=disable]
@@ -109,7 +109,7 @@ services:
   # Serves the generated files with the `_headers` rules applied (the CSP of a
   # static host). Starts once the build has finished.
   site:
-    image: ${MICELIO_BUILDER_IMAGE:-ghcr.io/bogd3v/micelio-builder:0.9}
+    image: ${MICELIO_BUILDER_IMAGE:-ghcr.io/bogd3v/micelio-builder:0.10}
     command: ['serve']
     # Shares demo-site with `build`: see its security_opt.
     security_opt: [label=disable]

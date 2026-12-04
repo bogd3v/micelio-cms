@@ -78,7 +78,7 @@ Each job builds the `production` image of the commit (loaded into the runner's D
 The script runs each stack under the project name `demo-check-<random>`, with a compose override written outside the repository that changes only `ports:` of `cms` and `site` to free ports on `127.0.0.1`, so it runs beside other stacks. In every case, also on failure (it then prints the stack's logs) and on SIGINT or SIGTERM, it runs `down -v --remove-orphans` (spawned detached, in a process group of its own, so a second Ctrl-C cannot interrupt it and leave volumes) and deletes the override; it never removes an image.
 
 - **Which paths start it:** pull requests to `main` or `develop` that touch `compose.static.yml`, `compose.landing.yml`, `compose.demo.yml` (both extend it), `demo/**`, `scripts/demo-secrets.js`, `scripts/builder-last-run.sh`, `scripts/demo-stack-check/**`, `Dockerfile`, `docker-entrypoint.sh`, `package.json`, `package-lock.json` and the workflow itself. It also runs by hand (`workflow_dispatch`) and once a week (Monday 05:23 UTC, with no `paths` filter, on `main`).
-- **Which images:** the CMS image is built from the commit (from `main` on the weekly run). The builder (`ghcr.io/bogd3v/micelio-builder:0.9`) and the frontend (`ghcr.io/bogd3v/micelio:0.9`) are the released images the compose files name by default, resolved to their digest and printed in the log and the step summary, so a pull request is checked against what an operator gets with these files and the run says which. They are public pulls: no registry login and no `secrets.` reference; the token is `contents: read`. When a release raises the default tags of the compose files, raise `BUILDER_TAG` and `FRONTEND_TAG` in the workflow in the same pull request: `tests/demo-stacks-workflow.test.ts` fails otherwise.
+- **Which images:** the CMS image is built from the commit (from `main` on the weekly run). The builder (`ghcr.io/bogd3v/micelio-builder:0.10`) and the frontend (`ghcr.io/bogd3v/micelio:0.10`) are the released images the compose files name by default, resolved to their digest and printed in the log and the step summary, so a pull request is checked against what an operator gets with these files and the run says which. They are public pulls: no registry login and no `secrets.` reference; the token is `contents: read`. When a release raises the default tags of the compose files, raise `BUILDER_TAG` and `FRONTEND_TAG` in the workflow in the same pull request: `tests/demo-stacks-workflow.test.ts` fails otherwise.
 - **Why weekly:** a new patch of the builder or the frontend that breaks a stack is found with no change in this repository.
 - **It is not a required check.** The `paths` filter means it never reports on a pull request it skips, and a required check that never reports blocks the pull request (`contract.yml` has no filter for that reason). Dropping the filter is a decision on cost, which the maintainer owns.
 - **Cost:** each job builds the CMS image (the layer cache is shared) and runs `nuxt generate`; `timeout-minutes` is 30. The minutes per job are measured on the pull request's run (`gh run list --workflow demo-stacks.yml`); not measured yet.
@@ -89,8 +89,8 @@ Run it on the host (Docker or Podman) with the images it needs:
 ```bash
 docker build --load --target production -t micelio-cms:demo-stacks .
 export MICELIO_CMS_IMAGE=micelio-cms:demo-stacks
-MICELIO_BUILDER_IMAGE=ghcr.io/bogd3v/micelio-builder:0.9 npm run test:demo-stacks -- --file compose.static.yml --rebuilds 2
-MICELIO_IMAGE=ghcr.io/bogd3v/micelio:0.9 npm run test:demo-stacks -- --file compose.demo.yml
+MICELIO_BUILDER_IMAGE=ghcr.io/bogd3v/micelio-builder:0.10 npm run test:demo-stacks -- --file compose.static.yml --rebuilds 2
+MICELIO_IMAGE=ghcr.io/bogd3v/micelio:0.10 npm run test:demo-stacks -- --file compose.demo.yml
 ```
 
 ## Pull request labels and release notes
