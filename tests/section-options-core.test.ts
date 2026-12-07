@@ -179,6 +179,28 @@ describe('options of the page sections against the installed core (#500)', () =>
     ).rejects.toMatchObject({ details: { code: 'blockOptionInvalid' } })
   })
 
+  // Amendment A1 of ADR-0018 of micelio (#455): the CMS stores `treatment` first, so a logo cloud
+  // must save with a core whose vocabulary does not have the name yet.
+  it('saves a logo cloud with its treatment, original when none is sent, and refuses another value', async () => {
+    const { documentId } = await save([
+      { __component: 'section.logo-cloud', title: 'Default' },
+      { __component: 'section.logo-cloud', title: 'Original', treatment: 'original' },
+      { __component: 'section.logo-cloud', title: 'Monochrome', treatment: 'monochrome' },
+    ])
+    const page = (await strapi.documents(PAGE_UID).findOne({
+      documentId,
+      populate: { sections: true },
+    })) as unknown as { sections: Data[] }
+    expect(page.sections.map(({ treatment }) => treatment)).toEqual([
+      'original',
+      'original',
+      'monochrome',
+    ])
+    await expect(
+      save([{ __component: 'section.logo-cloud', treatment: UNOFFERED }])
+    ).rejects.toMatchObject({ name: 'ValidationError' })
+  })
+
   it('refuses an option value the catalogue does not offer, naming the block and the option', async () => {
     await expect(save([{ __component: 'section.hero', tone: 'not-a-tone' }])).rejects.toThrow(
       /hero block does not allow that value for tone/

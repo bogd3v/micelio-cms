@@ -196,6 +196,7 @@ const PAGE_SECTIONS: Record<string, Shape> = {
     anchor: 'surplus',
     tone: 'surplus',
     align: 'surplus',
+    treatment: 'surplus',
   },
   'section.testimonials': {
     __component: 'required',

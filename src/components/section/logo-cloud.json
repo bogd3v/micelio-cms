@@ -41,6 +41,11 @@
       "enum": ["start", "center"],
       "default": "start"
     },
+    "treatment": {
+      "type": "enumeration",
+      "enum": ["original", "monochrome"],
+      "default": "original"
+    },
     "group": {
       "type": "component",
       "repeatable": false,

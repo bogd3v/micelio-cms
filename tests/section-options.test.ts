@@ -162,6 +162,16 @@ describe('post lists can feature, sort and hide the excerpt', () => {
   })
 })
 
+describe('logo clouds can show their logos in one color', () => {
+  it('section.logo-cloud has treatment original or monochrome, default original (#455)', () => {
+    expect(attributes('logo-cloud').treatment).toEqual({
+      type: 'enumeration',
+      enum: ['original', 'monochrome'],
+      default: 'original',
+    })
+  })
+})
+
 describe('links can carry an icon and say they leave the site or download a file', () => {
   it('section.link has an optional icon, iconPosition (default start), external and download (#462)', () => {
     const attrs = attributes('link')
