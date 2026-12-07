@@ -79,8 +79,55 @@ function setupEnvironment() {
 
 let instance: Core.Strapi | undefined
 
+// Under the 60 s Jest gives a hook (`tests/jest.setup.ts`), so a boot that hangs fails with the
+// step it was in instead of Jest's "Exceeded timeout", which names only the hook.
+const BOOT_LIMIT_MS = 50_000
+
+// `createStrapi()` is synchronous: the limit's timer cannot fire inside it, so it shares the step of
+// the `load()` that follows.
+type BootStep = 'reset of the database' | 'createStrapi() and load()' | 'start()'
+
+/** Runs a boot and rejects, naming the step it was in, when it passes `BOOT_LIMIT_MS`. */
+async function withBootLimit<T>(boot: (enter: (step: BootStep) => void) => Promise<T>): Promise<T> {
+  let current: BootStep = 'reset of the database'
+  let timer: NodeJS.Timeout | undefined
+  const limit = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(
+        new Error(`The boot of Strapi passed its limit of ${BOOT_LIMIT_MS} ms in step: ${current}`)
+      )
+    }, BOOT_LIMIT_MS)
+  })
+  try {
+    return await Promise.race([
+      boot((step) => {
+        current = step
+      }),
+      limit,
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** Deletes or recreates this worker's database, or checks that the one to keep is there. */
+async function resetDatabase(keepDatabase: boolean): Promise<void> {
+  if (keepDatabase) {
+    if (!TEST_DATABASE_URL && !fs.existsSync(TEST_DB_PATH)) {
+      throw new Error(
+        'keepDatabase needs TEST_DATABASE_URL or a SQLite file kept by cleanupStrapi({ keepDatabase: true })'
+      )
+    }
+  } else if (TEST_DATABASE_URL) {
+    await resetPostgresDatabase()
+  } else if (fs.existsSync(TEST_DB_PATH)) {
+    fs.unlinkSync(TEST_DB_PATH)
+  }
+}
+
 /**
- * Boots Strapi on an empty database.
+ * Boots Strapi on an empty database. Rejects, naming the step, when the boot passes
+ * `BOOT_LIMIT_MS`.
  *
  * @param options.keepDatabase - Boots on the database a previous `cleanupStrapi()` left, to
  * test a restart. On SQLite the previous `cleanupStrapi({ keepDatabase: true })` must have kept the
@@ -93,28 +140,32 @@ async function setupStrapi({ keepDatabase = false }: { keepDatabase?: boolean } 
 
   setupEnvironment()
 
-  // Start from an empty database
-  if (keepDatabase) {
-    if (!TEST_DATABASE_URL && !fs.existsSync(TEST_DB_PATH)) {
-      throw new Error(
-        'keepDatabase needs TEST_DATABASE_URL or a SQLite file kept by cleanupStrapi({ keepDatabase: true })'
-      )
-    }
-  } else if (TEST_DATABASE_URL) {
-    await resetPostgresDatabase()
-  } else if (fs.existsSync(TEST_DB_PATH)) {
-    fs.unlinkSync(TEST_DB_PATH)
-  }
+  const booted = await withBootLimit(async (enter) => {
+    enter('reset of the database')
+    await resetDatabase(keepDatabase)
 
-  // `tests/jest.global-setup.js` compiled the sources into dist/ before any suite ran.
-  instance = createStrapi({ appDir: process.cwd(), distDir: path.join(process.cwd(), 'dist') })
-  await instance.load()
-  await instance.start()
+    enter('createStrapi() and load()')
+    // `tests/jest.global-setup.js` compiled the sources into dist/ before any suite ran.
+    const app = createStrapi({ appDir: process.cwd(), distDir: path.join(process.cwd(), 'dist') })
+    instance = app
+
+    if (!TEST_DATABASE_URL) {
+      // A boot commits many small writes and SQLite waits for the disk on each: most of the time
+      // of a boot, and over 60 s on a busy disk (#583). A test database need not survive a power
+      // cut. The pragma is per connection, and SQLite's pool holds one.
+      await app.db.connection.raw('PRAGMA synchronous = OFF')
+    }
+    await app.load()
+
+    enter('start()')
+    await app.start()
+    return app
+  })
 
   // Reduce noise in test output
-  instance.log.level = 'error'
+  booted.log.level = 'error'
 
-  return instance
+  return booted
 }
 
 // A write that succeeds can leave work queued behind it (publish listeners, lifecycle hooks)
