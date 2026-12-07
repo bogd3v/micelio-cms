@@ -88,6 +88,7 @@ export async function seedSite(
           __component: 'section.logo-cloud',
           variant: 'marquee',
           title: 'Logos',
+          treatment: 'monochrome',
           logos: [{ image: avatar, name: 'Logo', url: 'https://example.test/logo' }],
         },
         {

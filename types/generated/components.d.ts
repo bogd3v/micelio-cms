@@ -636,6 +636,8 @@ export interface SectionLogoCloud extends Struct.ComponentSchema {
     title: Schema.Attribute.String
     tone: Schema.Attribute.Enumeration<['default', 'raised', 'accent']> &
       Schema.Attribute.DefaultTo<'default'>
+    treatment: Schema.Attribute.Enumeration<['original', 'monochrome']> &
+      Schema.Attribute.DefaultTo<'original'>
     variant: Schema.Attribute.Enumeration<['row', 'marquee']> &
       Schema.Attribute.Required &
       Schema.Attribute.DefaultTo<'row'>
