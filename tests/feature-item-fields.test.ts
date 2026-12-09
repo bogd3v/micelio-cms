@@ -12,6 +12,7 @@ import { defaultSiteRelation } from '../src/utils/default-site'
 const PAGE_UID = 'api::page.page'
 const REUSABLE_BLOCK_UID = 'plugin::micelio.reusable-block'
 const FRONTEND_KEY = 'feature-item-frontend-token-0123456789abcdef'
+const SUPER_ADMIN = 'strapi-super-admin'
 
 type Data = Record<string, unknown>
 type Item = Data & { badges: Data[] }
@@ -203,42 +204,67 @@ describe('the fields of section.feature-item added by #461', () => {
     }
   })
 
-  // Today's behaviour, not the goal: `sections` > `items` > `badges` > `customIcon` is four levels
-  // and `global::populate-depth` allows three by default. How to serve it is an issue of its own.
-  it('the content API serves the badges of a page and refuses a query that asks for their customIcon', async () => {
+  it('the content API serves the customIcon of the badges of a page and of a reusable block', async () => {
     const customIcon = await createImage('badge-mark-http.png')
-    const { documentId } = await save({
-      badges: [
-        { label: 'New', icon: 'rocket', url: '/new' },
-        { label: 'Mark', customIcon },
-      ],
+    const badges = [
+      { label: 'New', icon: 'rocket', url: '/new' },
+      { label: 'Mark', customIcon },
+    ]
+    const page = await save({ badges })
+    const site = await defaultSiteRelation(strapi)
+    const block = await documents(REUSABLE_BLOCK_UID).create({
+      data: { name: `Features ${++count}`, site, blocks: [grid({ badges })] },
     })
-    const get = (badges: unknown) =>
+    // A reusable block is editorial in the core: it is published through its transitions.
+    const role = await strapi.db.query('admin::role').findOne({ where: { code: SUPER_ADMIN } })
+    const admin = await strapi.service('admin::user').create({
+      email: 'feature-item-fields@example.test',
+      firstname: 'Feature',
+      lastname: 'Item',
+      isActive: true,
+      roles: [role.id],
+    })
+    for (const to of ['in_review', 'published']) {
+      await strapi
+        .plugin('micelio')
+        .service('transitions')
+        .perform({
+          uid: REUSABLE_BLOCK_UID,
+          documentId: block.documentId,
+          to,
+          actor: { kind: 'user', id: admin.id, roles: [SUPER_ADMIN] },
+        })
+    }
+    const file = (await strapi.db
+      .query('plugin::upload.file')
+      .findOne({ where: { id: customIcon } })) as { url: string }
+    const get = (path: string, zone: string, documentId: string) =>
       request(strapi.server.httpServer)
-        .get('/api/pages')
+        .get(path)
         .query({
           filters: { documentId },
           populate: {
-            sections: {
-              on: { 'section.feature-grid': { populate: { items: { populate: { badges } } } } },
+            [zone]: {
+              on: {
+                'section.feature-grid': {
+                  populate: { items: { populate: { badges: { populate: { customIcon: true } } } } },
+                },
+              },
             },
           },
         })
         .set({ Authorization: `Bearer ${FRONTEND_KEY}` })
 
-    const served = await get(true)
-    expect(served.status).toBe(200)
-    const { badges } = served.body.data[0].sections[0].items[0]
-    expect(badges).toMatchObject([
-      { label: 'New', icon: 'rocket', url: '/new' },
-      { label: 'Mark', icon: null, url: null },
-    ])
-    expect(badges[1]).not.toHaveProperty('customIcon')
-
-    for (const populate of [{ customIcon: true }, '*']) {
-      const refused = await get({ populate })
-      expect(refused.status).toBe(400)
-      expect(refused.body.error.message).toBe('populate is nested 4 levels deep; the limit is 3')
+    for (const [path, zone, documentId] of [
+      ['/api/pages', 'sections', page.documentId],
+      ['/api/reusable-blocks', 'blocks', block.documentId],
+    ]) {
+      const res = await get(path, zone, documentId)
+      expect([path, res.status]).toEqual([path, 200])
+      expect(res.body.data[0][zone][0].items[0].badges).toMatchObject([
+        { label: 'New', icon: 'rocket', url: '/new', customIcon: null },
+        { label: 'Mark', icon: null, url: null, customIcon: { url: file.url } },
+      ])
     }
   })
 

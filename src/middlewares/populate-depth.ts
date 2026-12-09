@@ -22,8 +22,11 @@ const BOUNDED_PARAMS: Record<string, (value: unknown) => number> = {
  * Articles, categories and tags relate back to each other, so a deeply nested
  * query fans out into many joined queries (and, for `populate`, a very large
  * response) from a single request that stays under the rate limit. Strapi has
- * no depth limit. The frontend asks for 3 levels at most (`sections`, `items`,
- * `icon`); its deepest filter is `category.slug.$eq`, 2 levels.
+ * no depth limit. A dynamic zone asked with fragments at the top of a `populate`
+ * is no level (`populateDepth`), so the deepest queries of the frontend (the
+ * article, the About page and the page sections: `sections`, `items`, `icon`)
+ * are 2 levels, and a badge's `customIcon` (`sections`, `items`, `badges`,
+ * `customIcon`) is 3; its deepest filter is `category.slug.$eq`, 2 levels.
  */
 export default (config: { maxDepth?: number } | undefined, _: { strapi: Core.Strapi }) => {
   const maxDepth = config?.maxDepth ?? DEFAULT_MAX_DEPTH

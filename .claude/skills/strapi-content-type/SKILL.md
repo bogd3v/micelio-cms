@@ -99,7 +99,7 @@ Use the shared components in `src/components/shared/`:
 - `shared.quote` — quote block
 - `shared.code` — highlighted code block (article `blocks` and page `sections`): `code`, `language` (an enumeration), `filename`, `highlight` (a JSON list of line numbers), `caption`
 - `shared.table` — table of data (article `blocks` and page `sections`): `caption`, `columns` (repeatable `shared.table-column`: `label`, `align` `start` | `center`), `rows` (repeatable `shared.table-row`: `cells`, a JSON list of strings, one per column), `headerColumn` (boolean)
-- `shared.badge` — short label (the `badges` of a `section.feature-item`): `label`, `icon` (a name of the icon catalogue) or `customIcon` (a brand's own mark), never both (`src/utils/badge-icons.ts`), `url`; the content API cannot return `customIcon` yet (four levels deep, above the default `POPULATE_MAX_DEPTH` of 3)
+- `shared.badge` — short label (the `badges` of a `section.feature-item`): `label`, `icon` (a name of the icon catalogue) or `customIcon` (a brand's own mark), never both (`src/utils/badge-icons.ts`), `url`; the content API returns `customIcon` when the zone is asked with fragments (`sections.on['section.feature-grid']` > `items` > `badges` > `customIcon` is 3 levels, the zone at the top being none; `docs/architecture/pages.md`)
 - `shared.playground` — runnable code block (article `blocks`): `runtime`, `code`, optional `expectedOutput`, `setup` and `caption`
 - `shared.reference` — bibliographic source (article `references`, cited as `[@key]`)
 - `shared.translation-credit` — the fediverse actor (`actorUrl`, `https:` only) of whoever translated a locale (article `translationCredits`, localised, at most 10 per locale; ADR-0025 of micelio)
