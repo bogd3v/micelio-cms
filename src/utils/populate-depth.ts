@@ -8,7 +8,33 @@ function isObject(value: unknown): value is Options {
 function optionsDepth(options: unknown): number {
   if (!isObject(options)) return 0
   const fragments = isObject(options.on) ? Object.values(options.on) : []
-  return Math.max(populateDepth(options.populate), 0, ...fragments.map(optionsDepth))
+  return Math.max(nestedDepth(options.populate), 0, ...fragments.map(optionsDepth))
+}
+
+/** Levels of a `populate` value below the top: every key counts, the ones that hold fragments too. */
+function nestedDepth(populate: unknown): number {
+  if (typeof populate === 'string') {
+    return Math.max(...populate.split(',').map((path) => path.split('.').length))
+  }
+  if (populate === true) return 1
+  if (Array.isArray(populate)) return Math.max(0, ...populate.map(nestedDepth))
+  if (!isObject(populate)) return 0
+  return Math.max(0, ...Object.values(populate).map((options) => 1 + optionsDepth(options)))
+}
+
+/**
+ * Levels an entry at the top of a `populate` object adds: one for its key and
+ * what {@link optionsDepth} counts below it, except that the path through its
+ * fragments (`on`) does not count the key. The dynamic zone a query opens with
+ * holds the blocks of the document that was asked for, and the components inside
+ * them are a finite tree of the schema, not a back-relation (ADR-0013 of micelio,
+ * item 4, amended for #581). The key alone, and a `populate` beside `on`, count
+ * as before, so the entry is never fewer than 1 level nor more than before.
+ */
+function topEntryDepth(options: unknown): number {
+  if (!isObject(options) || !isObject(options.on)) return 1 + optionsDepth(options)
+  const fragments = Object.values(options.on).map(optionsDepth)
+  return Math.max(1 + nestedDepth(options.populate), ...fragments)
 }
 
 /**
@@ -17,19 +43,19 @@ function optionsDepth(options: unknown): number {
  * @remarks
  * Counts every key of the object form, every segment of a dotted string
  * (`a.b.c` is 3) and `*` or `true` as one level. A dynamic zone fragment
- * (`on`) adds none: `sections` with a fragment that populates `items` that
- * populates `icon` is 3. Strapi applies no depth limit of its own.
+ * (`on`) adds none, and the entry at the top of the object that holds the
+ * fragments is no level either: `sections` with a fragment that populates
+ * `items` that populates `icon` is 2, and `badges` with its `customIcon` below
+ * `items` is 3. Only the top entry is discounted, and only on the path through
+ * `on`: a `populate` beside `on`, the zone asked with `*`, `true` or a dotted
+ * path, and an `on` further down count their key, so a chain of relations
+ * cannot hide behind fragments. Strapi applies no depth limit of its own.
  *
  * @param populate - The parsed `populate` value of a query: a string, an array or an object.
  */
 export function populateDepth(populate: unknown): number {
-  if (typeof populate === 'string') {
-    return Math.max(...populate.split(',').map((path) => path.split('.').length))
-  }
-  if (populate === true) return 1
-  if (Array.isArray(populate)) return Math.max(0, ...populate.map(populateDepth))
-  if (!isObject(populate)) return 0
-  return Math.max(0, ...Object.values(populate).map((options) => 1 + optionsDepth(options)))
+  if (!isObject(populate)) return nestedDepth(populate)
+  return Math.max(0, ...Object.values(populate).map(topEntryDepth))
 }
 
 /** Operators that combine conditions without adding a relation level. */
