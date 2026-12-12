@@ -17,7 +17,7 @@ interface AdminContext {
 /** Shared by every request, so the index is read once per 5 minutes. */
 let reader: ThemeIndexReader | null = null
 
-/** Whether the signed-in admin has the Super Admin role, the only one that may change the theme. */
+/** Whether the signed-in admin has the Super Admin role, the only one that may read the picker. */
 export const isSuperAdmin = (ctx: AdminContext): boolean =>
   ctx.state.user?.roles?.some((role) => role.code === SUPER_ADMIN_ROLE_CODE) ?? false
 

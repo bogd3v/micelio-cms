@@ -95,24 +95,28 @@ describe('Who may change the theme', () => {
   }
   /**
    * A user with a role the test creates now, after boot, with every field of the site settings (of
-   * the theme, the ones in `themeFields`) and, with `canManage`, the themes permission.
+   * the theme, the ones in `themeFields`, and in `createThemeFields` for `create` when they differ)
+   * and, with `canManage`, the themes permission.
    */
   async function signInWithNewRole({
     themeFields = THEME_FIELDS,
     canManage = false,
     locales = ['en'],
+    createThemeFields = null as string[] | null,
   } = {}): Promise<string> {
     counter += 1
     const role = await strapi.service('admin::role').create({
       name: `Late role ${counter}`,
       description: 'Created after boot',
     })
-    const everyField = ['name', ...REQUIRED_FIELDS, ...themeFields]
     await strapi.service('admin::role').assignPermissions(role.id, [
-      ...[CREATE, UPDATE].map((action) => ({
+      ...[
+        { action: CREATE, fields: createThemeFields ?? themeFields },
+        { action: UPDATE, fields: themeFields },
+      ].map(({ action, fields }) => ({
         action,
         subject: SITE_UID,
-        properties: { fields: everyField, locales },
+        properties: { fields: ['name', ...REQUIRED_FIELDS, ...fields], locales },
         conditions: [],
       })),
       ...(canManage ? [{ action: MANAGE, subject: null, properties: {}, conditions: [] }] : []),
@@ -686,6 +690,90 @@ describe('Who may change the theme', () => {
         const res = await create(token, { theme: OTHER })
         expect(res.status).toBe(201)
         expect((await themes()).map(({ theme }) => theme?.themeId)).toEqual(['beta', 'beta'])
+      })
+
+      // The Content Manager adds a language to a site with an `update`, and drops from it the fields
+      // the role may not create.
+      const WITHOUT_FONT = ALL_FIELDS.filter((field) => field !== 'theme.displayFont')
+      const DIFFERENT_FIELDS = [
+        ['may create more', { themeFields: WITHOUT_FONT, createThemeFields: ALL_FIELDS }],
+        ['may update more', { themeFields: ALL_FIELDS, createThemeFields: WITHOUT_FONT }],
+      ] as const
+      const signInWithDifferentFields = (options: (typeof DIFFERENT_FIELDS)[number][1]) =>
+        signInWithNewRole({
+          themeFields: [...options.themeFields],
+          createThemeFields: [...options.createThemeFields],
+          locales: LOCALES,
+        })
+      const update = (token: string, data: Record<string, unknown>) =>
+        http()
+          .put(`/content-manager/collection-types/${SITE_UID}/${site}`)
+          .set(as(token))
+          .send({ ...REQUIRED, name: 'Saved site', ...data })
+      const dropLocale = (locale: string) =>
+        strapi.documents(SITE_UID as never).delete({ documentId: site, locale } as never)
+
+      it('adds a language with the stored theme for a role whose create and update fields differ', async () => {
+        for (const [who, options] of DIFFERENT_FIELDS) {
+          const token = await signInWithDifferentFields(options)
+          const res = await update(token, { locale: 'fr', theme: FULL })
+          expect([who, res.status, await themes()]).toEqual([who, 200, [IN_EN, IN_FR]])
+          await dropLocale('fr')
+        }
+      })
+
+      it('refuses a new language with another theme for a role whose create and update fields differ', async () => {
+        for (const [who, options] of DIFFERENT_FIELDS) {
+          const token = await signInWithDifferentFields(options)
+          const changes: [string, Record<string, unknown> | null][] = [
+            ['another theme', { ...FULL, ...OTHER }],
+            ['no theme', null],
+          ]
+          if (who === 'may create more') {
+            changes.push(
+              ['another font', { ...FULL, displayFont: 'inter' }],
+              // The stored value of a field the role may not update looked empty too.
+              ['an emptied font', { ...FULL, displayFont: null }]
+            )
+          }
+          for (const [what, theme] of changes) {
+            const res = await update(token, { locale: 'fr', theme })
+            expect([who, what, res.status]).toEqual([who, what, 403])
+            expect(res.body.error.message).toContain(MANAGE)
+            expect([who, what, await themes()]).toEqual([who, what, [IN_EN]])
+          }
+        }
+      })
+
+      it.each([
+        ['another value', 'inter'],
+        ['an empty value', null],
+      ])(
+        'adds a language and keeps the theme when a role sends %s in a theme field it may update and not create',
+        async (_what, displayFont) => {
+          const [, [, options]] = DIFFERENT_FIELDS
+          const token = await signInWithDifferentFields(options)
+          const res = await update(token, { locale: 'fr', theme: { ...FULL, displayFont } })
+          expect([res.status, await themes()]).toEqual([200, [IN_EN, IN_FR]])
+        }
+      )
+
+      it('reads a save that names no language as one in the default language', async () => {
+        for (const [who, options] of DIFFERENT_FIELDS) {
+          const token = await signInWithDifferentFields(options)
+          // The site has the default language: an update of its row.
+          const updated = await update(token, { theme: FULL })
+          expect([who, updated.status, await themes()]).toEqual([who, 200, [IN_EN]])
+        }
+        // The site has another language only: the save adds the default one.
+        await update(await signInAs('strapi-super-admin'), { locale: 'fr', theme: FULL })
+        for (const [who, options] of DIFFERENT_FIELDS) {
+          await dropLocale('en')
+          expect(await themes()).toEqual([IN_FR])
+          const token = await signInWithDifferentFields(options)
+          const added = await update(token, { theme: FULL })
+          expect([who, added.status, await themes()]).toEqual([who, 200, [IN_FR, IN_EN]])
+        }
       })
     })
 
