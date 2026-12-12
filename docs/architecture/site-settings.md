@@ -69,7 +69,11 @@ may change the theme"). An API token never may, whatever its permissions. Two la
     nothing of the save is stored. The fields of `theme` are compared with the stored ones (the
     source's in a clone, the site's in a create on one that exists, none in a new site): the ids of component rows and the order of the accent
     overrides do not count, and an empty, `null` or absent field is the same. The whole form with the
-    stored theme still saves the other fields.
+    stored theme still saves the other fields. The stored theme is first narrowed to the fields the
+    role may write, as Strapi narrows what was sent: the ones it may update, or the ones it may
+    create when the save adds a row, an `update` in a language the site does not have yet included.
+    A field the role may not write in that save is dropped with no error, whatever its value, and
+    the site keeps the stored one.
   - The same session writing outside the Content Manager's routes has `theme` dropped.
   - Any API token (content API or admin, whoever owns it) that sends `theme` gets `403`, even when it
     is the stored one.

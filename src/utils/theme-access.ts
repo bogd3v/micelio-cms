@@ -73,22 +73,27 @@ function valuesOf(strapi: Core.Strapi, uid: string, component: unknown): Fields 
   return Object.fromEntries(Object.entries(attributes).map(read))
 }
 
-/** The stored row a write starts from: the site it names, or the source of a clone, in its locale. */
+/**
+ * The stored row a write starts from: the site it names, or the source of a clone, in its locale, and
+ * whether the site has that locale. The i18n plugin gives every save of the Content Manager a locale,
+ * the default one when the request names none.
+ */
 async function storedSite(
   strapi: Core.Strapi,
   action: string,
   params: WriteParams
-): Promise<Fields> {
+): Promise<{ site: Fields; hasLocale: boolean }> {
   const documentId = action === 'create' ? params.data?.documentId : params.documentId
-  if (!documentId) return {}
+  if (!documentId) return { site: {}, hasLocale: false }
   const builder = strapi.plugin(CONTENT_MANAGER).service('populate-builder') as PopulateBuilder
   const populate = await builder(SITE_UID).populateDeep().build()
   const rows = (await strapi.db.query(SITE_UID).findMany({
     where: { documentId: String(documentId) },
     populate,
   })) as Fields[]
+  const row = rows.find(({ locale }) => locale === params.locale)
   // The theme is not localized: a locale the site does not have yet starts from the same one.
-  return rows.find((row) => row.locale === params.locale) ?? rows[0] ?? {}
+  return { site: row ?? rows[0] ?? {}, hasLocale: row !== undefined }
 }
 
 /**
@@ -101,7 +106,7 @@ async function keepTheme(strapi: Core.Strapi, action: string, params: WriteParam
   delete data.theme
   if (action !== 'create' || !data.documentId) return
   const shared = strapi.plugin('i18n').service('content-types') as SharedFields
-  const site = await storedSite(strapi, action, params)
+  const { site } = await storedSite(strapi, action, params)
   const { theme } = shared.copyNonLocalizedAttributes(strapi.contentType(SITE_UID), site)
   if (theme) data.theme = theme
 }
@@ -111,8 +116,10 @@ async function keepTheme(strapi: Core.Strapi, action: string, params: WriteParam
  *
  * @remarks
  * The stored theme is narrowed to the fields the role may write, as Strapi narrowed `sent`, so what
- * Strapi removed is not a difference. A field `sent` leaves out stays as it is when Strapi merges
- * (a clone, or an update that names the stored row) and is emptied when Strapi writes a new row.
+ * Strapi removed is not a difference: the fields it may update when the site has the locale of an
+ * update, and the ones it may create when the write adds a row. A field `sent` leaves out stays as
+ * it is when Strapi merges (a clone, or an update that names the stored row) and is emptied when
+ * Strapi writes a new row.
  */
 async function wouldChangeTheme(
   strapi: Core.Strapi,
@@ -120,9 +127,11 @@ async function wouldChangeTheme(
   sent: unknown
 ): Promise<boolean> {
   const { action, params, checker } = context
-  const site = await storedSite(strapi, action, params)
+  const { site, hasLocale } = await storedSite(strapi, action, params)
   const narrow =
-    action === 'update' ? checker.sanitizeUpdateInput(site) : checker.sanitizeCreateInput
+    action === 'update' && hasLocale
+      ? checker.sanitizeUpdateInput(site)
+      : checker.sanitizeCreateInput
   const { theme } = await narrow({ theme: site.theme ?? null })
   const stored = isRecord(theme) ? theme : {}
   const isMerged =
