@@ -35,6 +35,27 @@ function constantOf(file: string, name: string, scope: Record<string, unknown> =
   return new Function(...names, `return ${text.slice(open, end + 1)}`)(...Object.values(scope))
 }
 
+/** The constants of micelio that its populates are built from. */
+const PARTS = [
+  'IMAGE',
+  'PAGE_MEDIA',
+  'SITE_IMAGE',
+  'GROUP',
+  'HERO',
+  'FEATURE_GRID',
+  'MEDIA_SHOWCASE',
+  'ITEMS',
+  'LOGO_CLOUD',
+  'TESTIMONIALS',
+  'PRICING',
+  'CTA',
+  'POST_LIST',
+  'GALLERY',
+  'ZONE_GALLERY',
+  'SCENE',
+  'TABLE',
+]
+
 describeWithMicelio('tests/helpers/frontend-queries.ts against the micelio checkout', () => {
   it.each([
     ['POST_CARD_POPULATE', 'server/lib/constants.ts', copied.POST_CARD_POPULATE],
@@ -45,11 +66,8 @@ describeWithMicelio('tests/helpers/frontend-queries.ts against the micelio check
     ['FEED_POPULATE', 'server/lib/constants.ts', copied.FEED_POPULATE],
   ])('%s is the constant of micelio', (name, file, copy) => {
     // Read inside the test: the body of a skipped `describe` still runs, and the files may not exist.
-    const scope = {
-      IMAGE: constantOf(file, 'IMAGE'),
-      PAGE_MEDIA: constantOf(file, 'PAGE_MEDIA'),
-      SITE_IMAGE: constantOf(file, 'SITE_IMAGE'),
-    }
+    const scope: Record<string, unknown> = {}
+    for (const part of PARTS) scope[part] = constantOf(file, part, scope)
     expect(copy).toEqual(constantOf(file, name, scope))
   })
 })

@@ -108,6 +108,7 @@ export const SITE_ROUTES: readonly ResponseRoute[] = [
             },
           },
           homePage: { use: 'required', of: 'relation-slug' },
+          fediverse: { use: 'required', of: { username: 'required', id: 'surplus' } },
           id: 'surplus',
           documentId: 'surplus',
           tagline: 'surplus',

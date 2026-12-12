@@ -11,6 +11,7 @@ import { hashSubscriberTokens } from './migrations/hash-subscriber-tokens'
 import { ensureEditorRole } from './migrations/editor-role'
 import { applyAccountSettings } from './migrations/account-settings'
 import { migrateSliderItems } from './migrations/slider-items'
+import { migrateGallerySlider } from './migrations/gallery-slider'
 import { fillBlockIds } from './migrations/block-ids'
 import { migrateRichTextToProse } from './migrations/prose'
 import { reportNewsletterConsent } from './migrations/newsletter-consent'
@@ -39,6 +40,8 @@ import { assertSecurityContactValid } from './utils/site-security-contact'
 import { assertTimezoneValid } from './utils/site-timezone'
 import { createAuthorsForLocale, registerAuthorLocalesMiddleware } from './utils/author-locales'
 import { assertPageSectionsValid } from './utils/page-sections'
+import { defaultGalleryItems } from './utils/gallery-items'
+import { refuseRetiredGallery } from './utils/retired-gallery'
 import { registerRebuildHook } from './utils/rebuild-hook'
 import { registerThemePickerRoute } from './utils/theme-picker-route'
 import { THEME_PICKER_FIELD } from './constants/theme-registry'
@@ -120,12 +123,18 @@ export default {
       return next()
     })
 
-    // Rejects a post list with both a category and a tag, and a scene whose
-    // model is not a glTF file.
+    // Rejects the retired `shared.slider`, and a gallery with `images`, in an article, the About
+    // page and a reusable block; a page's are in assertPageSectionsValid, next.
+    refuseRetiredGallery(strapi)
+    // A draft gallery may be created without its required `items` (a page made from a template).
+    defaultGalleryItems(strapi)
+
+    // Rejects a post list with both a category and a tag, a scene whose
+    // model is not a glTF file, and the retired components and fields.
     strapi.documents.use(async (context, next) => {
       if (
         context.uid === PAGE_UID &&
-        (context.action === 'create' || context.action === 'update')
+        (context.action === 'create' || context.action === 'update' || context.action === 'clone')
       ) {
         const data = (context.params as { data?: Record<string, unknown> }).data
         if (data) await assertPageSectionsValid(strapi, data)
@@ -226,6 +235,15 @@ export default {
 
     const sliders = await migrateSliderItems(strapi)
     if (sliders > 0) strapi.log.info(`[sliders] copied files into items for ${sliders} sliders`)
+
+    // After the sliders' `files` are in their `items`, and before the block ids, which the new
+    // galleries and items that have none get next.
+    const galleries = await migrateGallerySlider(strapi)
+    if (galleries.galleries > 0 || galleries.emptied > 0 || galleries.sliders > 0) {
+      strapi.log.info(
+        `[gallery] moved the images of ${galleries.galleries} galleries into items, emptied the images of ${galleries.emptied} that already had items, and turned ${galleries.sliders} sliders into galleries`
+      )
+    }
 
     // Before the block ids: a migrated entry keeps its blockId, and one that had none gets it next.
     const prose = await migrateRichTextToProse(strapi)

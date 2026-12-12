@@ -1,13 +1,27 @@
 // The Strapi queries the frontend sends (micelio: `server/lib/constants.ts` and
 // the routes under `server/api/`), copied so the field suites call the CMS as the frontend does.
 // When micelio changes a query, change it here and re-read the response fields.
-// Copied from micelio at commit 873f60b8f57859193894a8588db9085a9dd0ddee
+// Copied from micelio at commit 50f52a36e655742fb984926ad799c6627a3a2dae
 // (`git -C ../micelio rev-parse HEAD`); `tests/frontend-queries.test.ts` compares
 // the populate constants with a checkout of micelio when there is one.
 
 const IMAGE = { fields: ['url', 'alternativeText', 'caption', 'width', 'height'] }
 const PAGE_MEDIA = { fields: ['url', 'alternativeText', 'width', 'height', 'mime'] }
 const SITE_IMAGE = { fields: ['url', 'alternativeText', 'width', 'height'] }
+const GROUP = { group: true }
+const HERO = { primaryLink: true, secondaryLink: true, media: PAGE_MEDIA }
+const FEATURE_GRID = { items: { populate: { icon: PAGE_MEDIA } } }
+const MEDIA_SHOWCASE = { media: PAGE_MEDIA, link: true }
+const ITEMS = { items: true }
+const LOGO_CLOUD = { logos: { populate: { image: PAGE_MEDIA } } }
+const TESTIMONIALS = { items: { populate: { avatar: PAGE_MEDIA, logo: PAGE_MEDIA } } }
+const PRICING = { plans: { populate: { link: true } } }
+const CTA = { primaryLink: true, secondaryLink: true }
+const POST_LIST = { category: { fields: ['slug'] }, tag: { fields: ['slug'] } }
+const GALLERY = { images: PAGE_MEDIA, items: { populate: { file: PAGE_MEDIA, credit: true } } }
+const ZONE_GALLERY = { images: IMAGE, items: { populate: { file: IMAGE, credit: true } } }
+const SCENE = { model: PAGE_MEDIA, poster: PAGE_MEDIA }
+const TABLE = { columns: true, rows: true }
 
 /** `POST_CARD_POPULATE`: a post of a list. */
 export const POST_CARD_POPULATE = {
@@ -20,17 +34,24 @@ export const POST_CARD_POPULATE = {
 
 /** `ARTICLE_POPULATE`: a whole article. */
 export const ARTICLE_POPULATE = {
-  ...POST_CARD_POPULATE,
+  cover: IMAGE,
   coverCredit: true,
+  category: { fields: ['name', 'slug'] },
+  author: { fields: ['name'], populate: { avatar: IMAGE } },
+  seo: { populate: { metaImage: IMAGE } },
+  tags: { fields: ['name', 'slug'] },
   blocks: {
     on: {
       'shared.rich-text': true,
       'shared.quote': true,
       'shared.media': { populate: { file: IMAGE, credit: true } },
       'shared.playground': true,
+      'shared.code': true,
+      'shared.table': { populate: TABLE },
       'shared.slider': {
         populate: { items: { populate: { file: IMAGE, credit: true } }, files: IMAGE },
       },
+      'section.gallery': { populate: ZONE_GALLERY },
     },
   },
   references: true,
@@ -56,6 +77,7 @@ export const ABOUT_POPULATE = {
       'shared.slider': {
         populate: { items: { populate: { file: IMAGE, credit: true } }, files: IMAGE },
       },
+      'section.gallery': { populate: ZONE_GALLERY },
     },
   },
   seo: { populate: { metaImage: IMAGE } },
@@ -67,23 +89,24 @@ export const PAGE_POPULATE = {
   localizations: { fields: ['slug', 'locale'] },
   sections: {
     on: {
-      'section.hero': { populate: { primaryLink: true, secondaryLink: true, media: PAGE_MEDIA } },
-      'section.feature-grid': { populate: { items: { populate: { icon: PAGE_MEDIA } } } },
-      'section.media-showcase': { populate: { media: PAGE_MEDIA, link: true } },
-      'section.stats': { populate: { items: true } },
-      'section.logo-cloud': { populate: { logos: { populate: { image: PAGE_MEDIA } } } },
-      'section.testimonials': { populate: { items: { populate: { avatar: PAGE_MEDIA } } } },
-      'section.pricing': { populate: { plans: { populate: { link: true } } } },
-      'section.faq': { populate: { items: true } },
-      'section.cta': { populate: { primaryLink: true, secondaryLink: true } },
-      'section.post-list': {
-        populate: { category: { fields: ['slug'] }, tag: { fields: ['slug'] } },
-      },
-      'section.newsletter': { populate: '*' },
+      'section.hero': { populate: { ...HERO, ...GROUP } },
+      'section.feature-grid': { populate: { ...FEATURE_GRID, ...GROUP } },
+      'section.media-showcase': { populate: { ...MEDIA_SHOWCASE, ...GROUP } },
+      'section.stats': { populate: { ...ITEMS, ...GROUP } },
+      'section.logo-cloud': { populate: { ...LOGO_CLOUD, ...GROUP } },
+      'section.testimonials': { populate: { ...TESTIMONIALS, ...GROUP } },
+      'section.pricing': { populate: { ...PRICING, ...GROUP } },
+      'section.faq': { populate: { ...ITEMS, ...GROUP } },
+      'section.cta': { populate: { ...CTA, ...GROUP } },
+      'section.post-list': { populate: { ...POST_LIST, ...GROUP } },
+      'section.newsletter': { populate: GROUP },
       'section.rich-text': { populate: '*' },
       'shared.rich-text': true,
-      'section.gallery': { populate: { images: PAGE_MEDIA } },
-      'section.scene': { populate: { model: PAGE_MEDIA, poster: PAGE_MEDIA } },
+      'shared.code': true,
+      'shared.table': { populate: TABLE },
+      'section.gallery': { populate: { ...GALLERY, ...GROUP } },
+      'section.scene': { populate: { ...SCENE, ...GROUP } },
+      'section.reusable': { populate: { ...GROUP, reusableBlock: { fields: ['documentId'] } } },
     },
   },
 }
@@ -98,6 +121,7 @@ export const SITE_POPULATE = {
   modules: true,
   theme: { populate: '*' },
   homePage: { fields: ['slug'] },
+  fediverse: { fields: ['username'] },
 }
 
 /** `FEED_POPULATE`: the RSS feed, which reads the cover URL and the category name. */

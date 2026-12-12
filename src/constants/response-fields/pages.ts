@@ -111,6 +111,7 @@ const ABOUT_BLOCKS: Record<string, Shape> = {
 const PAGE_SECTIONS: Record<string, Shape> = {
   'section.hero': {
     __component: 'required',
+    group: { use: 'required', of: 'section-group' },
     variant: 'required',
     title: 'required',
     text: 'required',
@@ -128,6 +129,7 @@ const PAGE_SECTIONS: Record<string, Shape> = {
   },
   'section.feature-grid': {
     __component: 'required',
+    group: { use: 'required', of: 'section-group' },
     variant: 'required',
     title: 'required',
     text: 'required',
@@ -150,6 +152,7 @@ const PAGE_SECTIONS: Record<string, Shape> = {
   },
   'section.media-showcase': {
     __component: 'required',
+    group: { use: 'required', of: 'section-group' },
     variant: 'required',
     title: 'required',
     text: 'required',
@@ -163,6 +166,7 @@ const PAGE_SECTIONS: Record<string, Shape> = {
   },
   'section.stats': {
     __component: 'required',
+    group: { use: 'required', of: 'section-group' },
     variant: 'required',
     title: 'required',
     items: {
@@ -178,6 +182,7 @@ const PAGE_SECTIONS: Record<string, Shape> = {
   },
   'section.logo-cloud': {
     __component: 'required',
+    group: { use: 'required', of: 'section-group' },
     variant: 'required',
     title: 'required',
     logos: {
@@ -200,6 +205,7 @@ const PAGE_SECTIONS: Record<string, Shape> = {
   },
   'section.testimonials': {
     __component: 'required',
+    group: { use: 'required', of: 'section-group' },
     variant: 'required',
     title: 'required',
     items: {
@@ -209,6 +215,7 @@ const PAGE_SECTIONS: Record<string, Shape> = {
         author: 'required',
         role: 'required',
         avatar: { use: 'required', of: 'media-page' },
+        logo: { use: 'required', of: 'media-page' },
         sourceUrl: 'surplus',
         rating: 'surplus',
         id: 'surplus',
@@ -224,6 +231,7 @@ const PAGE_SECTIONS: Record<string, Shape> = {
   },
   'section.pricing': {
     __component: 'required',
+    group: { use: 'required', of: 'section-group' },
     variant: 'required',
     title: 'required',
     text: 'required',
@@ -250,6 +258,7 @@ const PAGE_SECTIONS: Record<string, Shape> = {
   },
   'section.faq': {
     __component: 'required',
+    group: { use: 'required', of: 'section-group' },
     variant: 'required',
     title: 'required',
     items: {
@@ -271,6 +280,7 @@ const PAGE_SECTIONS: Record<string, Shape> = {
   },
   'section.cta': {
     __component: 'required',
+    group: { use: 'required', of: 'section-group' },
     variant: 'required',
     title: 'required',
     text: 'required',
@@ -286,6 +296,7 @@ const PAGE_SECTIONS: Record<string, Shape> = {
   },
   'section.post-list': {
     __component: 'required',
+    group: { use: 'required', of: 'section-group' },
     variant: 'required',
     title: 'required',
     count: 'required',
@@ -302,6 +313,7 @@ const PAGE_SECTIONS: Record<string, Shape> = {
   },
   'section.newsletter': {
     __component: 'required',
+    group: { use: 'required', of: 'section-group' },
     variant: 'required',
     title: 'required',
     text: 'required',
@@ -315,9 +327,6 @@ const PAGE_SECTIONS: Record<string, Shape> = {
     successMessage: 'surplus',
     placeholder: 'surplus',
     align: 'surplus',
-    // ADR-0022 of micelio, section 2 (#527): `PAGE_POPULATE` asks for `*`, so the group comes back,
-    // `null` when the section has none (`groupId` and `tone` when it has one).
-    group: 'surplus',
   },
   'section.rich-text': {
     __component: 'required',
@@ -357,8 +366,19 @@ const PAGE_SECTIONS: Record<string, Shape> = {
   },
   'section.gallery': {
     __component: 'required',
+    group: { use: 'required', of: 'section-group' },
     variant: 'required',
     title: 'required',
+    items: {
+      use: 'required',
+      of: {
+        file: { use: 'required', of: 'media-page' },
+        caption: 'required',
+        credit: { use: 'required', of: 'image-credit' },
+        id: 'surplus',
+        itemId: 'surplus',
+      },
+    },
     images: { use: 'required', of: 'media-page' },
     id: 'surplus',
     blockId: 'surplus',
@@ -367,8 +387,16 @@ const PAGE_SECTIONS: Record<string, Shape> = {
     tone: 'surplus',
     align: 'surplus',
   },
+  'section.reusable': {
+    __component: 'required',
+    group: { use: 'required', of: 'section-group' },
+    reusableBlock: { use: 'required', of: { documentId: 'required', id: 'surplus' } },
+    id: 'surplus',
+    blockId: 'surplus',
+  },
   'section.scene': {
     __component: 'required',
+    group: { use: 'required', of: 'section-group' },
     variant: 'required',
     model: { use: 'required', of: 'media-page' },
     poster: { use: 'required', of: 'media-page' },

@@ -538,7 +538,7 @@ export function showcaseSections(locale: DemoLocale, media: ShowcaseMedia): Show
       __component: 'section.gallery',
       variant: 'grid',
       title: t('Through the year', 'A lo largo del año'),
-      images: media.gallery,
+      items: media.gallery.map((file) => ({ file })),
     },
     {
       __component: 'section.scene',

@@ -93,8 +93,8 @@ export default factories.createCoreRouter('api::event.event')
 Use the shared components in `src/components/shared/`:
 
 - `shared.media` — single media file
-- `shared.slider` — gallery; `items` of `shared.slide` (file, caption, credit), `files` is legacy
-- `shared.image-credit` — author, source and license of an image (`shared.media.credit`, `shared.slide.credit` of a slider or a `section.gallery` item, article `coverCredit`)
+- `section.gallery` — several images (article and about `blocks`, page `sections`): `variant` (`grid` | `masonry` | `slider`), `items` of `shared.slide` (file, caption, credit). `shared.slider` and the gallery's `images` are retired: never use them in new content or a new type (#446)
+- `shared.image-credit` — author, source and license of an image (`shared.media.credit`, `shared.slide.credit` of a `section.gallery` item, article `coverCredit`)
 - `shared.rich-text` — rich text block
 - `shared.quote` — quote block
 - `shared.code` — highlighted code block (article `blocks` and page `sections`): `code`, `language` (an enumeration), `filename`, `highlight` (a JSON list of line numbers), `caption`
@@ -112,12 +112,12 @@ Example dynamic zone on a new content type:
   "type": "dynamiczone",
   "pluginOptions": { "i18n": { "localized": true } },
   "components": [
+    "section.gallery",
     "shared.code",
     "shared.media",
     "shared.playground",
     "shared.quote",
     "shared.rich-text",
-    "shared.slider",
     "shared.table"
   ]
 }

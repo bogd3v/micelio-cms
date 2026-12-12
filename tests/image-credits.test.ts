@@ -3,6 +3,7 @@ import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { setPublicPermissions } from './helpers/permissions'
 import { migrateSliderItems } from '../src/migrations/slider-items'
+import { plantSlider } from './helpers/retired-gallery'
 import { defaultSiteRelation } from '../src/utils/default-site'
 import type { Modules } from '@strapi/strapi'
 
@@ -57,6 +58,9 @@ async function createImage(name: string): Promise<{ id: number }> {
   })
 }
 
+/** A save refuses `shared.slider` since #446: a test stores one in place of this block. */
+const PLACEHOLDER = { __component: 'shared.rich-text' as const, body: 'placeholder' }
+
 describe('Image captions and credits', () => {
   const create = (data: ArticleInput) => strapi.documents(ARTICLE_UID).create({ data })
   let images: { id: number }[]
@@ -85,7 +89,8 @@ describe('Image captions and credits', () => {
           credit: ccBySa,
         },
         {
-          __component: 'shared.slider',
+          __component: 'section.gallery',
+          variant: 'slider',
           items: [
             { file: images[1].id, caption: 'Frailejón', credit: ownWork },
             { file: images[2].id, caption: 'Laguna', credit: ccBySa },
@@ -105,7 +110,9 @@ describe('Image captions and credits', () => {
           blocks: {
             on: {
               'shared.media': { populate: { file: true, credit: true } },
-              'shared.slider': { populate: { items: { populate: { file: true, credit: true } } } },
+              'section.gallery': {
+                populate: { items: { populate: { file: true, credit: true } } },
+              },
             },
           },
         },
@@ -154,7 +161,6 @@ describe('Image captions and credits', () => {
     const galleryWith = (credit: CreditInput) => ({
       __component: 'section.gallery' as const,
       variant: 'grid' as const,
-      images: [images[0].id],
       items: [
         { file: images[1].id, credit: ownWork },
         { file: images[2].id, credit },
@@ -190,7 +196,6 @@ describe('Image captions and credits', () => {
             {
               __component: 'section.gallery' as const,
               variant: 'masonry' as const,
-              images: [images[0].id],
               items: [{ file: images[1].id, caption: 'Laguna', credit }],
             },
           ],
@@ -225,7 +230,7 @@ describe('Image captions and credits', () => {
         coverCredit: { kind: 'illustration', license: 'own-work' },
         blocks: [
           { __component: 'shared.media', file: images[0].id },
-          { __component: 'shared.slider', files: [images[1].id] },
+          { __component: 'section.gallery', variant: 'slider', items: [{ file: images[1].id }] },
         ],
       })
     ).resolves.toBeTruthy()
@@ -234,7 +239,10 @@ describe('Image captions and credits', () => {
   it('copies legacy slider files into items once, in order, keeping files', async () => {
     const draft = await create({
       title: 'Legacy slider',
-      blocks: [{ __component: 'shared.slider', files: [images[2].id, images[0].id, images[1].id] }],
+      blocks: [PLACEHOLDER],
+    })
+    await plantSlider(ARTICLE_UID, draft.documentId, 0, {
+      files: [images[2].id, images[0].id, images[1].id],
     })
 
     expect(await migrateSliderItems(strapi)).toBeGreaterThanOrEqual(1)
@@ -261,13 +269,11 @@ describe('Image captions and credits', () => {
   it('leaves sliders that already have items alone', async () => {
     const draft = await create({
       title: 'Both fields',
-      blocks: [
-        {
-          __component: 'shared.slider',
-          files: [images[0].id, images[1].id],
-          items: [{ file: images[2].id }],
-        },
-      ],
+      blocks: [PLACEHOLDER],
+    })
+    await plantSlider(ARTICLE_UID, draft.documentId, 0, {
+      files: [images[0].id, images[1].id],
+      items: [{ file: images[2].id }],
     })
 
     await migrateSliderItems(strapi)

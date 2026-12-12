@@ -440,6 +440,7 @@ describe('Who may change the theme', () => {
       expect(after.theme).toMatchObject(OTHER)
     })
 
+    // The core refuses a change of the pin first, with its code; the host refuses the other fields.
     it('refuses a save of the Content Manager that would change the theme without the permission, and stores nothing', async () => {
       await storeTheme(FULL)
       const token = await signInWithNewRole({ themeFields: [...THEME_FIELDS, ...ACCENT_FIELDS] })
@@ -478,9 +479,10 @@ describe('Who may change the theme', () => {
             status: 403,
             name: 'PolicyError',
             message: expect.stringContaining(MANAGE),
-            details: {},
+            details: expect.anything(),
           },
         })
+        expect([{}, { code: 'themesForbidden' }]).toContainEqual(res.body.error.details)
         expect([what, await strapi.db.query(SITE_UID).count({})]).toEqual([what, count])
         expect([what, await settings()]).toEqual([what, before])
         expect([what, await storedTheme()]).toEqual([what, stored])
@@ -777,7 +779,31 @@ describe('Who may change the theme', () => {
       })
     })
 
-    it('drops the theme from a write outside the Content Manager, for a session without the permission', async () => {
+    it('refuses a write outside the Content Manager that changes the theme, for a session without the permission', async () => {
+      const state = {
+        auth: { strategy: { name: 'admin' } },
+        user: { roles: [{ code: 'strapi-editor' }] },
+        userAbility: { can: () => false },
+        route: { info: { pluginName: 'micelio' } },
+      }
+      const id = await documentId()
+      const before = await settings()
+      await strapi.requestContext.run({ state, request: { headers: {} } } as never, async () => {
+        await expect(
+          documents().update({
+            documentId: id,
+            locale: 'en',
+            data: { name: 'Written by a plugin', theme: OTHER },
+          })
+        ).rejects.toMatchObject({ details: { code: 'themesForbidden' } })
+      })
+      const after = await settings()
+      expect(after.name).toBe(before.name)
+      expect(after.theme).toMatchObject(PIN)
+    })
+
+    it('drops a change of the other theme fields from a write outside the Content Manager, for a session without the permission', async () => {
+      await storeTheme(FULL)
       const state = {
         auth: { strategy: { name: 'admin' } },
         user: { roles: [{ code: 'strapi-editor' }] },
@@ -789,12 +815,11 @@ describe('Who may change the theme', () => {
         await documents().update({
           documentId: id,
           locale: 'en',
-          data: { name: 'Written by a plugin', theme: OTHER },
+          data: { name: 'Written by a plugin', theme: { ...FULL, displayFont: 'inter' } },
         })
       })
-      const after = await settings()
-      expect(after.name).toBe('Written by a plugin')
-      expect(after.theme).toMatchObject(PIN)
+      expect((await settings()).name).toBe('Written by a plugin')
+      expect(await storedTheme()).toMatchObject({ ...PIN, displayFont: 'fraunces' })
     })
 
     it('takes the theme, and only the theme, out of the fields Editor and Author write', async () => {

@@ -19,8 +19,10 @@ In scope: the code and configuration of this repository, including:
     roles and admin API tokens).
   - Every write is checked while the request runs (`src/utils/theme-access.ts`): a save in the
     Content Manager that would change the theme gets 403 from an admin session without the
-    permission and stores nothing, any other write of that session loses the theme, and a token that
-    sends it gets 403. A save that sends no theme keeps the stored one in every language.
+    permission and stores nothing. Any other write of that session gets 403 from the core when it
+    would change the theme, its version, its digest or the installed themes, and loses a change of
+    the other theme fields. A token that sends the theme gets 403. A save that sends no theme keeps
+    the stored one in every language.
   - The theme picker's admin route answers only the Super Admin, and the content API tokens have
     `find` only on the site settings (`src/migrations/api-tokens.ts`; micelio's `docs/security.md`
     must match).

@@ -1942,7 +1942,7 @@ export interface PluginMicelioTag extends Struct.CollectionTypeSchema {
 export interface PluginMicelioThemeActivation extends Struct.CollectionTypeSchema {
   collectionName: 'micelio_theme_activations'
   info: {
-    description: "One change of a site's theme pin from the Themes page: an activation or a revert, the pin before and after, who made it and when"
+    description: "One change of a site's theme pin from the Themes page (an activation or a revert) or of its list of installed themes (a pin added or removed): the pin before and after, who made it and when"
     displayName: 'Theme activation'
     pluralName: 'theme-activations'
     singularName: 'theme-activation'
@@ -1966,7 +1966,8 @@ export interface PluginMicelioThemeActivation extends Struct.CollectionTypeSchem
     }
   }
   attributes: {
-    action: Schema.Attribute.Enumeration<['activate', 'revert']> & Schema.Attribute.Required
+    action: Schema.Attribute.Enumeration<['activate', 'revert', 'add', 'remove']> &
+      Schema.Attribute.Required
     adminUserId: Schema.Attribute.Integer
     createdAt: Schema.Attribute.DateTime
     createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> & Schema.Attribute.Private
