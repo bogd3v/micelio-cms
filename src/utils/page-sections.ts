@@ -6,6 +6,7 @@
 
 import type { Core } from '@strapi/strapi'
 import { errors } from '@strapi/utils'
+import { assertNoRetiredGallery } from './retired-gallery'
 
 const FILE_UID = 'plugin::upload.file'
 const MODEL_EXTENSIONS = ['.glb', '.gltf']
@@ -51,12 +52,14 @@ function mediaId(value: unknown): number | null {
  * file (`.glb` or `.gltf`), which the frontend's 3D island could not load, and
  * any `section.rich-text`: that component is retired (#445), its content moved
  * to `shared.rich-text` (`prose`) by the boot migration `src/migrations/prose.ts`.
+ * It also rejects the retired shapes of a gallery (`assertNoRetiredGallery`, #446).
  */
 export async function assertPageSectionsValid(
   strapi: Core.Strapi,
   data: Record<string, unknown>
 ): Promise<void> {
   if (!Array.isArray(data.sections)) return
+  assertNoRetiredGallery(data, 'sections')
   const sections = data.sections as Section[]
 
   for (const [index, section] of sections.entries()) {

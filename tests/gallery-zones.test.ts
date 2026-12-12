@@ -2,13 +2,13 @@ import { describe, it, expect, beforeAll, afterAll } from '@jest/globals'
 import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { defaultSiteRelation } from '../src/utils/default-site'
+import { plantImages, plantSlider } from './helpers/retired-gallery'
 import { ABOUT_POPULATE, ARTICLE_POPULATE, PAGE_POPULATE } from './helpers/frontend-queries'
 
-// `section.gallery` gains `items` (`shared.slide`: a file with its caption and credit) next to
-// `images`, and is allowed in the `blocks` of an article and of the About page as well as in the
-// `sections` of a page (#446, first pull request). Nothing is removed: `micelio` main asks a
-// gallery only for its `images`, does not name `section.gallery` in an article or the About page,
-// and still reads `shared.slider`, so every request it sends answers as before.
+// `section.gallery` takes `items` (`shared.slide`: a file with its caption and credit) and is
+// allowed in the `blocks` of an article and of the About page as well as in the `sections` of a
+// page (#446). Its `images` and `shared.slider` are retired and stay registered for one release:
+// `micelio` main names them in its populates, so content not migrated yet still answers.
 
 const ARTICLE_UID = 'api::article.article'
 const ABOUT_UID = 'api::about.about'
@@ -33,16 +33,11 @@ interface ApiBlock {
   files?: ApiFile[]
 }
 
-/** `PAGE_MEDIA` of micelio's `server/lib/constants.ts`. */
-const PAGE_MEDIA = { fields: ['url', 'alternativeText', 'width', 'height', 'mime'] }
-
 const ownWork = { kind: 'photo', author: 'Example Photographer', license: 'own-work' }
 
-/** A gallery with both shapes: the `images` micelio main reads and the new `items`. */
-const gallery = (images: number[], items: number[]) => ({
+const gallery = (items: number[]) => ({
   __component: 'section.gallery',
   variant: 'grid',
-  images,
   items: items.map((file, index) => ({ file, caption: `Pie ${index + 1}`, credit: ownWork })),
 })
 
@@ -101,11 +96,11 @@ describe('section.gallery with items, in articles, the About page and pages', ()
       data: {
         title: 'Gallery article',
         slug: 'gallery-article',
-        blocks: [gallery([images[0]], [images[1], images[2]])],
+        blocks: [gallery([images[1], images[2]])],
       },
     })
     const about = await documents(ABOUT_UID).create({
-      data: { title: 'Acerca de', blocks: [gallery([images[0]], [images[2]])] },
+      data: { title: 'Acerca de', blocks: [gallery([images[2]])] },
     })
 
     const storedArticle = await documents(ARTICLE_UID).findOne({
@@ -119,7 +114,6 @@ describe('section.gallery with items, in articles, the About page and pages', ()
 
     const [inArticle] = storedArticle?.blocks ?? []
     expect(inArticle.__component).toBe('section.gallery')
-    expect(inArticle.images?.map((file) => file.url)).toEqual(['/uploads/quebrada.png'])
     expect(inArticle.items?.map((item) => [item.file.url, item.caption])).toEqual([
       ['/uploads/paramo.png', 'Pie 1'],
       ['/uploads/humedal.png', 'Pie 2'],
@@ -135,12 +129,13 @@ describe('section.gallery with items, in articles, the About page and pages', ()
   })
 
   it("the populates of micelio main still answer a gallery's images and a slider", async () => {
-    const slider = {
-      __component: 'shared.slider',
-      items: [{ file: images[1], caption: 'Frailejón', credit: ownWork }],
-    }
-    const withBoth = [slider, gallery([images[0]], [images[2]])]
-    await documents(ARTICLE_UID).create({
+    // A save refuses both retired shapes: they are stored as a release before did.
+    const slider = { items: [{ file: images[1], caption: 'Frailejón', credit: ownWork }] }
+    const withBoth = [
+      { __component: 'shared.rich-text', body: 'placeholder' },
+      gallery([images[2]]),
+    ]
+    const article = await documents(ARTICLE_UID).create({
       status: 'published',
       data: { title: 'Both shapes', slug: 'both-shapes', blocks: withBoth },
     })
@@ -150,18 +145,25 @@ describe('section.gallery with items, in articles, the About page and pages', ()
       documentId: about?.documentId,
       data: { blocks: withBoth },
     })
-    await documents(PAGE_UID).create({
+    for (const [uid, documentId] of [
+      [ARTICLE_UID, article.documentId],
+      [ABOUT_UID, about?.documentId ?? ''],
+    ]) {
+      await plantSlider(uid, documentId, 0, slider)
+      await plantImages(uid, 'blocks', documentId, 1, [images[0]])
+    }
+    const page = await documents(PAGE_UID).create({
       status: 'published',
       data: {
         title: 'Gallery page',
         slug: 'gallery-page',
         site: await defaultSiteRelation(strapi),
-        sections: [gallery([images[0], images[1]], [images[2]])],
+        sections: [gallery([images[2]])],
       },
     })
+    await plantImages(PAGE_UID, 'sections', page.documentId, 0, [images[0], images[1]])
 
-    // An article and the About page: the slider answers as before; the gallery, which micelio
-    // main does not name in a fragment populate, is stored and not returned.
+    // An article and the About page: the slider and both lists of the gallery answer.
     const articles = await get('/api/articles', {
       filters: { slug: { $eq: 'both-shapes' } },
       populate: ARTICLE_POPULATE,
@@ -169,33 +171,25 @@ describe('section.gallery with items, in articles, the About page and pages', ()
     const aboutPage = await get('/api/about', { populate: ABOUT_POPULATE })
     const zones = [articles.body.data[0].blocks, aboutPage.body.data.blocks] as ApiBlock[][]
     for (const blocks of zones) {
-      expect(blocks.map((block) => block.__component)).toEqual(['shared.slider'])
+      expect(blocks.map((block) => block.__component)).toEqual(['shared.slider', 'section.gallery'])
       expect(blocks[0].items?.map((item) => [item.file.url, item.caption])).toEqual([
         ['/uploads/paramo.png', 'Frailejón'],
       ])
+      expect(blocks[1].images?.map((file) => file.url)).toEqual(['/uploads/quebrada.png'])
+      expect(blocks[1].items?.map((item) => item.file.url)).toEqual(['/uploads/humedal.png'])
     }
 
-    // A page: the gallery's images answer; its items, which micelio main does not ask for, do not.
-    // The copied `PAGE_POPULATE`, then the gallery fragment of micelio main (`GALLERY` and `GROUP`).
-    const fragments = [
-      PAGE_POPULATE,
-      {
-        sections: { on: { 'section.gallery': { populate: { images: PAGE_MEDIA, group: true } } } },
-      },
-    ]
-    for (const populate of fragments) {
-      const pages = await get('/api/pages', {
-        filters: { slug: { $eq: 'gallery-page' } },
-        locale: 'en',
-        populate,
-      })
-      const [section] = pages.body.data[0].sections as ApiBlock[]
-      expect(section.__component).toBe('section.gallery')
-      expect(section.images?.map((file) => file.url)).toEqual([
-        '/uploads/quebrada.png',
-        '/uploads/paramo.png',
-      ])
-      expect(section).not.toHaveProperty('items')
-    }
+    const pages = await get('/api/pages', {
+      filters: { slug: { $eq: 'gallery-page' } },
+      locale: 'en',
+      populate: PAGE_POPULATE,
+    })
+    const [section] = pages.body.data[0].sections as ApiBlock[]
+    expect(section.__component).toBe('section.gallery')
+    expect(section.images?.map((file) => file.url)).toEqual([
+      '/uploads/quebrada.png',
+      '/uploads/paramo.png',
+    ])
+    expect(section.items?.map((item) => item.file.url)).toEqual(['/uploads/humedal.png'])
   })
 })

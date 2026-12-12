@@ -47,7 +47,7 @@ Each surface has a summary table, then one table per route with one row per obje
 
 Callers in the tests: the **public role** (with `find` granted where the route is not public by default), the **frontend token** and the **build token** (`FRONTEND_TOKEN_PERMISSIONS` and `BUILD_TOKEN_PERMISSIONS` in `src/migrations/api-tokens.ts`), an **editor** and a signed-in **reader** (a JWT). The suites also check who cannot read: the draft list answers the public role, a reader, the frontend token and the build token with 403; the page and site settings routes answer the public role, a reader and an editor with 403, and `global` answers the frontend token and the build token with 403; the subscriber routes answer the public role, a reader, an editor and the build token with 403, and the comment routes answer the build token with 403.
 
-The **frontend token** also holds `plugin::micelio.redirects.find` (core `0.4.0`, `GET /api/micelio/redirects`, the site's slug redirects: `from`, `to` and `locale` of each, site paths only; no personal data), granted in `FRONTEND_TOKEN_PERMISSIONS`; the build token holds it too (`BUILD_TOKEN_PERMISSIONS`: the static build writes `_redirects` from it), and the public role has no grant on it (`tests/api-tokens-preview.test.ts`). Both read tokens also hold `plugin::micelio.reusable-block.find` (core `0.6.1`, `GET /api/reusable-blocks`, the site's reusable blocks: published content only), so a page's `section.reusable` populates its `reusableBlock` (`tests/pages.test.ts`); the frontend's `PAGE_POPULATE` does not ask for it yet (bogd3v/micelio#987), so no route here lists it.
+The **frontend token** also holds `plugin::micelio.redirects.find` (core `0.4.0`, `GET /api/micelio/redirects`, the site's slug redirects: `from`, `to` and `locale` of each, site paths only; no personal data), granted in `FRONTEND_TOKEN_PERMISSIONS`; the build token holds it too (`BUILD_TOKEN_PERMISSIONS`: the static build writes `_redirects` from it), and the public role has no grant on it (`tests/api-tokens-preview.test.ts`). Both read tokens also hold `plugin::micelio.reusable-block.find` (core `0.6.1`, `GET /api/reusable-blocks`, the site's reusable blocks: published content only), so a page's `section.reusable` populates its `reusableBlock` (`tests/pages.test.ts`); the frontend's `PAGE_POPULATE` asks for its `documentId` (`section.reusable` of `pages.find`). No route here lists `GET /api/reusable-blocks`.
 
 ## What every response adds and cannot lose
 
@@ -85,7 +85,7 @@ V15.3.1 is met with an accepted risk: the surplus fields below remain, and nothi
 | Route | Method and path | Auth | Required | Surplus | Read by | Note |
 | --- | --- | --- | --- | --- | --- | --- |
 | `articles.list` | `GET /api/articles` | public role with `find`, or an API token with `find` | 60 | 4 | server/api/posts/index.get.ts, server/utils/pageSections.ts | The query is the post card populate of `POST_CARD_POPULATE`; an unpopulated call returns the scalar fields only. `readTime` and `snippet` are added by the frontend, not by the CMS. |
-| `articles.detail` | `GET /api/articles?filters[slug]=:slug` | public role with `find`, an API token with `find`, or an editor JWT for drafts | 171 | 20 | server/api/posts/[slug].get.ts, server/api/drafts/[documentId].get.ts | The query is `ARTICLE_POPULATE`. An editor reads a draft the same way (`status=draft`, `GET /api/articles/:documentId`, a single object under `data`). `plainText` and `author.email` are private attributes and never appear. |
+| `articles.detail` | `GET /api/articles?filters[slug]=:slug` | public role with `find`, an API token with `find`, or an editor JWT for drafts | 204 | 26 | server/api/posts/[slug].get.ts, server/api/drafts/[documentId].get.ts | The query is `ARTICLE_POPULATE`. An editor reads a draft the same way (`status=draft`, `GET /api/articles/:documentId`, a single object under `data`). `plainText` and `author.email` are private attributes and never appear. |
 | `articles.feed` | `GET /api/articles?populate[cover][fields][0]=url&populate[category][fields][0]=name` | public role with `find`, or an API token with `find` | 10 | 20 | server/utils/feed.ts | The query is `FEED_POPULATE`: the cover returns `url` and the category `name`, and the feed no longer asks for the author. It reads `title`, `description`, `slug`, `publishedAt`, `locale`, `cover.url` and `category.name`. |
 | `articles.sitemap` | `GET /api/articles?fields[]=slug&fields[]=locale&fields[]=publishedAt&fields[]=updatedAt` | public role with `find`, or an API token with `find` | 11 | 8 | server/routes/sitemap.xml.ts | Strapi adds `id` and `documentId` to every document whatever `fields` says; they cannot be dropped without a custom controller. |
 | `articles.reading-path` | `GET /api/articles?fields[]=documentId&fields[]=slug&fields[]=title` | public role with `find`, or an API token with `find` | 4 | 7 | server/api/reading-path.get.ts | Strapi adds `id` to every document whatever `fields` says. |
@@ -132,6 +132,11 @@ V15.3.1 is met with an accepted risk: the surplus fields below remain, and nothi
 | `data.blocks[shared.slider].items.file` | as shared `media-card` | as shared `media-card` |
 | `data.blocks[shared.slider].items.credit` | as shared `image-credit` | as shared `image-credit` |
 | `data.blocks[shared.slider].files` | as shared `media-card` | as shared `media-card` |
+| `data.blocks[section.gallery]` | `id`, `__component`, `variant`, `title`, `items`, `images` | `blockId`, `eyebrow`, `anchor`, `tone`, `align` |
+| `data.blocks[section.gallery].items` | `id`, `file`, `caption`, `credit` | `itemId` |
+| `data.blocks[section.gallery].items.file` | as shared `media-card` | as shared `media-card` |
+| `data.blocks[section.gallery].items.credit` | as shared `image-credit` | as shared `image-credit` |
+| `data.blocks[section.gallery].images` | as shared `media-card` | as shared `media-card` |
 | `data.blocks[shared.code]` | `id`, `__component`, `code`, `language`, `filename`, `highlight`, `caption` | `blockId` |
 | `data.blocks[shared.table]` | `id`, `__component`, `caption`, `columns`, `rows`, `headerColumn` | `blockId` |
 | `data.blocks[shared.table].columns` | `id`, `label`, `align` | `itemId` |
@@ -238,8 +243,8 @@ V15.3.1 is met with an accepted risk: the surplus fields below remain, and nothi
 
 | Route | Method and path | Auth | Required | Surplus | Read by | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| `about.find` | `GET /api/about` | public role with `find`, or an API token with `find` | 191 | 10 | server/api/about.get.ts (`publicAbout`) | Single type; the query is `ABOUT_POPULATE`. The frontend re-filters the body with its own allow-list, which this shape mirrors. |
-| `pages.find` | `GET /api/pages` | API token with `find`; no role | 180 | 187 | server/utils/pageSections.ts (`parsePage`) | Token only. The frontend asks for one page by `limit`, so the pagination is offset based. The query is `PAGE_POPULATE`, which names `url`, `alternativeText`, `width`, `height` and `mime` for each media, as `parsePage` reads them. `pageType`, `visibility`, `templateId` and `templateVersion` are the page settings of `withPageSettings` (#414): surplus until the frontend reads them; `visibility` is a component (`inMenu`, `inSitemap`, `noindex`), returned only when the query populates it, which `PAGE_POPULATE` does not. `templateSamples` and `templateFixed` are private and never returned. |
+| `about.find` | `GET /api/about` | public role with `find`, or an API token with `find` | 224 | 16 | server/api/about.get.ts (`publicAbout`) | Single type; the query is `ABOUT_POPULATE`. The frontend re-filters the body with its own allow-list, which this shape mirrors. |
+| `pages.find` | `GET /api/pages` | API token with `find`; no role | 249 | 209 | server/utils/pageSections.ts (`parsePage`) | Token only. The frontend asks for one page by `limit`, so the pagination is offset based. The query is `PAGE_POPULATE`, which names `url`, `alternativeText`, `width`, `height` and `mime` for each media, as `parsePage` reads them. `pageType`, `visibility`, `templateId` and `templateVersion` are the page settings of `withPageSettings` (#414): surplus until the frontend reads them; `visibility` is a component (`inMenu`, `inSitemap`, `noindex`), returned only when the query populates it, which `PAGE_POPULATE` does not. `templateSamples` and `templateFixed` are private and never returned. |
 | `pages.slugs` | `GET /api/pages?fields[]=slug` | API token with `find`; no role | 5 | 5 | modules/static-routes.ts | Token only. Strapi adds `id` and `documentId` whatever `fields` says. |
 
 #### `about.find`
@@ -259,6 +264,11 @@ V15.3.1 is met with an accepted risk: the surplus fields below remain, and nothi
 | `data.blocks[shared.slider].items.file` | as shared `media-card` | as shared `media-card` |
 | `data.blocks[shared.slider].items.credit` | as shared `image-credit` | as shared `image-credit` |
 | `data.blocks[shared.slider].files` | as shared `media-card` | as shared `media-card` |
+| `data.blocks[section.gallery]` | `id`, `__component`, `variant`, `title`, `items`, `images` | `blockId`, `eyebrow`, `anchor`, `tone`, `align` |
+| `data.blocks[section.gallery].items` | `id`, `file`, `caption`, `credit` | `itemId` |
+| `data.blocks[section.gallery].items.file` | as shared `media-card` | as shared `media-card` |
+| `data.blocks[section.gallery].items.credit` | as shared `image-credit` | as shared `image-credit` |
+| `data.blocks[section.gallery].images` | as shared `media-card` | as shared `media-card` |
 | `data.blocks[about.profile]` | `id`, `__component`, `eyebrow`, `title`, `lead`, `facts`, `links`, `photo`, `plateLabel`, `plateCoordinates`, `caption` | none |
 | `data.blocks[about.profile].facts` | `id`, `label`, `value`, `mono` | none |
 | `data.blocks[about.profile].links` | as shared `link-about` | as shared `link-about` |
@@ -288,45 +298,65 @@ V15.3.1 is met with an accepted risk: the surplus fields below remain, and nothi
 | `(body)` | `data` | `meta` |
 | `data` | `documentId`, `title`, `slug`, `locale`, `seo`, `sections`, `localizations` | `id`, `createdAt`, `updatedAt`, `publishedAt`, `pageType`, `visibility`, `templateId`, `templateVersion` |
 | `data.seo` | as shared `seo-page` | as shared `seo-page` |
-| `data.sections[section.hero]` | `__component`, `variant`, `title`, `text`, `primaryLink`, `secondaryLink`, `media` | `id`, `blockId`, `eyebrow`, `anchor`, `tone`, `align`, `height`, `iconStyle` |
+| `data.sections[section.hero]` | `__component`, `group`, `variant`, `title`, `text`, `primaryLink`, `secondaryLink`, `media` | `id`, `blockId`, `eyebrow`, `anchor`, `tone`, `align`, `height`, `iconStyle` |
+| `data.sections[section.hero].group` | as shared `section-group` | as shared `section-group` |
 | `data.sections[section.hero].primaryLink` | as shared `link-section` | as shared `link-section` |
 | `data.sections[section.hero].secondaryLink` | as shared `link-section` | as shared `link-section` |
 | `data.sections[section.hero].media` | as shared `media-page` | as shared `media-page` |
-| `data.sections[section.feature-grid]` | `__component`, `variant`, `title`, `text`, `items` | `id`, `blockId`, `eyebrow`, `anchor`, `tone`, `align` |
+| `data.sections[section.feature-grid]` | `__component`, `group`, `variant`, `title`, `text`, `items` | `id`, `blockId`, `eyebrow`, `anchor`, `tone`, `align` |
+| `data.sections[section.feature-grid].group` | as shared `section-group` | as shared `section-group` |
 | `data.sections[section.feature-grid].items` | `icon`, `title`, `text` | `id`, `itemId` |
 | `data.sections[section.feature-grid].items.icon` | as shared `media-page` | as shared `media-page` |
-| `data.sections[section.media-showcase]` | `__component`, `variant`, `title`, `text`, `media`, `link` | `id`, `blockId`, `tone`, `align`, `iconStyle` |
+| `data.sections[section.media-showcase]` | `__component`, `group`, `variant`, `title`, `text`, `media`, `link` | `id`, `blockId`, `tone`, `align`, `iconStyle` |
+| `data.sections[section.media-showcase].group` | as shared `section-group` | as shared `section-group` |
 | `data.sections[section.media-showcase].media` | as shared `media-page` | as shared `media-page` |
 | `data.sections[section.media-showcase].link` | as shared `link-section` | as shared `link-section` |
-| `data.sections[section.stats]` | `__component`, `variant`, `title`, `items` | `id`, `blockId`, `eyebrow`, `anchor`, `tone`, `align` |
+| `data.sections[section.stats]` | `__component`, `group`, `variant`, `title`, `items` | `id`, `blockId`, `eyebrow`, `anchor`, `tone`, `align` |
+| `data.sections[section.stats].group` | as shared `section-group` | as shared `section-group` |
 | `data.sections[section.stats].items` | `value`, `label` | `id`, `itemId` |
-| `data.sections[section.logo-cloud]` | `__component`, `variant`, `title`, `logos` | `id`, `blockId`, `eyebrow`, `anchor`, `tone`, `align`, `treatment` |
+| `data.sections[section.logo-cloud]` | `__component`, `group`, `variant`, `title`, `logos` | `id`, `blockId`, `eyebrow`, `anchor`, `tone`, `align`, `treatment` |
+| `data.sections[section.logo-cloud].group` | as shared `section-group` | as shared `section-group` |
 | `data.sections[section.logo-cloud].logos` | `image`, `name`, `url` | `id`, `itemId` |
 | `data.sections[section.logo-cloud].logos.image` | as shared `media-page` | as shared `media-page` |
-| `data.sections[section.testimonials]` | `__component`, `variant`, `title`, `items` | `id`, `blockId`, `eyebrow`, `anchor`, `tone`, `align` |
-| `data.sections[section.testimonials].items` | `quote`, `author`, `role`, `avatar` | `sourceUrl`, `rating`, `id`, `itemId` |
+| `data.sections[section.testimonials]` | `__component`, `group`, `variant`, `title`, `items` | `id`, `blockId`, `eyebrow`, `anchor`, `tone`, `align` |
+| `data.sections[section.testimonials].group` | as shared `section-group` | as shared `section-group` |
+| `data.sections[section.testimonials].items` | `quote`, `author`, `role`, `avatar`, `logo` | `sourceUrl`, `rating`, `id`, `itemId` |
 | `data.sections[section.testimonials].items.avatar` | as shared `media-page` | as shared `media-page` |
-| `data.sections[section.pricing]` | `__component`, `variant`, `title`, `text`, `plans` | `id`, `blockId`, `eyebrow`, `anchor`, `tone`, `align`, `iconStyle` |
+| `data.sections[section.testimonials].items.logo` | as shared `media-page` | as shared `media-page` |
+| `data.sections[section.pricing]` | `__component`, `group`, `variant`, `title`, `text`, `plans` | `id`, `blockId`, `eyebrow`, `anchor`, `tone`, `align`, `iconStyle` |
+| `data.sections[section.pricing].group` | as shared `section-group` | as shared `section-group` |
 | `data.sections[section.pricing].plans` | `name`, `price`, `period`, `features`, `link`, `recommended` | `id`, `itemId` |
 | `data.sections[section.pricing].plans.link` | as shared `link-section` | as shared `link-section` |
-| `data.sections[section.faq]` | `__component`, `variant`, `title`, `items` | `id`, `blockId`, `eyebrow`, `anchor`, `tone`, `align` |
+| `data.sections[section.faq]` | `__component`, `group`, `variant`, `title`, `items` | `id`, `blockId`, `eyebrow`, `anchor`, `tone`, `align` |
+| `data.sections[section.faq].group` | as shared `section-group` | as shared `section-group` |
 | `data.sections[section.faq].items` | `question`, `answer` | `defaultOpen`, `id`, `itemId` |
-| `data.sections[section.cta]` | `__component`, `variant`, `title`, `text`, `primaryLink`, `secondaryLink` | `id`, `blockId`, `eyebrow`, `anchor`, `tone`, `align`, `iconStyle` |
+| `data.sections[section.cta]` | `__component`, `group`, `variant`, `title`, `text`, `primaryLink`, `secondaryLink` | `id`, `blockId`, `eyebrow`, `anchor`, `tone`, `align`, `iconStyle` |
+| `data.sections[section.cta].group` | as shared `section-group` | as shared `section-group` |
 | `data.sections[section.cta].primaryLink` | as shared `link-section` | as shared `link-section` |
 | `data.sections[section.cta].secondaryLink` | as shared `link-section` | as shared `link-section` |
-| `data.sections[section.post-list]` | `__component`, `variant`, `title`, `count`, `category`, `tag` | `showExcerpt`, `sort`, `id`, `blockId`, `eyebrow`, `anchor`, `tone`, `align` |
+| `data.sections[section.post-list]` | `__component`, `group`, `variant`, `title`, `count`, `category`, `tag` | `showExcerpt`, `sort`, `id`, `blockId`, `eyebrow`, `anchor`, `tone`, `align` |
+| `data.sections[section.post-list].group` | as shared `section-group` | as shared `section-group` |
 | `data.sections[section.post-list].category` | as shared `relation-slug` | as shared `relation-slug` |
 | `data.sections[section.post-list].tag` | as shared `relation-slug` | as shared `relation-slug` |
-| `data.sections[section.newsletter]` | `__component`, `variant`, `title`, `text`, `buttonLabel` | `id`, `blockId`, `eyebrow`, `anchor`, `tone`, `consentText`, `successMessage`, `placeholder`, `align`, `group` |
+| `data.sections[section.newsletter]` | `__component`, `group`, `variant`, `title`, `text`, `buttonLabel` | `id`, `blockId`, `eyebrow`, `anchor`, `tone`, `consentText`, `successMessage`, `placeholder`, `align` |
+| `data.sections[section.newsletter].group` | as shared `section-group` | as shared `section-group` |
 | `data.sections[section.rich-text]` | `__component`, `body` | `id`, `blockId`, `tone`, `align` |
 | `data.sections[shared.rich-text]` | `__component`, `body` | `id`, `blockId` |
 | `data.sections[shared.code]` | `__component`, `code`, `language`, `filename`, `highlight`, `caption` | `id`, `blockId` |
 | `data.sections[shared.table]` | `__component`, `caption`, `columns`, `rows`, `headerColumn` | `id`, `blockId` |
 | `data.sections[shared.table].columns` | `label`, `align` | `id`, `itemId` |
 | `data.sections[shared.table].rows` | `cells` | `id`, `itemId` |
-| `data.sections[section.gallery]` | `__component`, `variant`, `title`, `images` | `id`, `blockId`, `eyebrow`, `anchor`, `tone`, `align` |
+| `data.sections[section.gallery]` | `__component`, `group`, `variant`, `title`, `items`, `images` | `id`, `blockId`, `eyebrow`, `anchor`, `tone`, `align` |
+| `data.sections[section.gallery].group` | as shared `section-group` | as shared `section-group` |
+| `data.sections[section.gallery].items` | `file`, `caption`, `credit` | `id`, `itemId` |
+| `data.sections[section.gallery].items.file` | as shared `media-page` | as shared `media-page` |
+| `data.sections[section.gallery].items.credit` | as shared `image-credit` | as shared `image-credit` |
 | `data.sections[section.gallery].images` | as shared `media-page` | as shared `media-page` |
-| `data.sections[section.scene]` | `__component`, `variant`, `model`, `poster`, `alt`, `title`, `text` | `id`, `blockId`, `eyebrow`, `anchor`, `tone`, `align` |
+| `data.sections[section.reusable]` | `__component`, `group`, `reusableBlock` | `id`, `blockId` |
+| `data.sections[section.reusable].group` | as shared `section-group` | as shared `section-group` |
+| `data.sections[section.reusable].reusableBlock` | `documentId` | `id` |
+| `data.sections[section.scene]` | `__component`, `group`, `variant`, `model`, `poster`, `alt`, `title`, `text` | `id`, `blockId`, `eyebrow`, `anchor`, `tone`, `align` |
+| `data.sections[section.scene].group` | as shared `section-group` | as shared `section-group` |
 | `data.sections[section.scene].model` | as shared `media-page` | as shared `media-page` |
 | `data.sections[section.scene].poster` | as shared `media-page` | as shared `media-page` |
 | `data.localizations` | as shared `localization-page` | as shared `localization-page` |
@@ -348,7 +378,7 @@ V15.3.1 is met with an accepted risk: the surplus fields below remain, and nothi
 | --- | --- | --- | --- | --- | --- | --- |
 | `authors.find` | `GET /api/authors` | public role with `find`, or an API token with `find` | 0 | 15 | none found | The frontend token has `find` only so that `article.author` survives the relation sanitizer; no frontend caller reads this route, so every field is surplus. `email` is private and never appears; `bio` is public content, returned only here and in the feed. |
 | `global.find` | `GET /api/global` | public role with `find` | 0 | 9 | none found | Open only when an operator grants `find` to the public role: the frontend does not call it (the fediverse actor profile reads it inside the CMS). Every field is surplus. Relations (`favicon`, `defaultSeo`) come back only when a caller populates them and are not covered. |
-| `site-setting.find` | `GET /api/site-setting` | API token with `find`; no role | 47 | 27 | server/utils/site.ts (`parseSiteSettings`), modules/static-routes.ts | Token only. Since 0.7 the answer comes from the default site (`plugin::micelio.site`) through an alias of the retired single type, and `slug`, `hosts`, `isDefault` and `editorialPolicy`, which only a site has, never appear. The query is `SITE_POPULATE`, which names the fields of each media and of the author. `tagline`, `securityContact`, `privacyJurisdiction`, `timezone` and `addressLocality` are public site identity (`securityContact` feeds `security.txt`, `privacyJurisdiction` picks the law the privacy page names) that the frontend schema does not read yet. `mime` is read for pages, not for the site images. `theme.themeVersion` and `theme.themeDigest` are the pin of the registry theme (#97): no frontend code reads them yet, the theme installer will (micelio#400, #403). |
+| `site-setting.find` | `GET /api/site-setting` | API token with `find`; no role | 49 | 28 | server/utils/site.ts (`parseSiteSettings`), modules/static-routes.ts | Token only. Since 0.7 the answer comes from the default site (`plugin::micelio.site`) through an alias of the retired single type, and `slug`, `hosts`, `isDefault` and `editorialPolicy`, which only a site has, never appear. The query is `SITE_POPULATE`, which names the fields of each media and of the author. `tagline`, `securityContact`, `privacyJurisdiction`, `timezone` and `addressLocality` are public site identity (`securityContact` feeds `security.txt`, `privacyJurisdiction` picks the law the privacy page names) that the frontend schema does not read yet. `mime` is read for pages, not for the site images. `theme.themeVersion` and `theme.themeDigest` are the pin of the registry theme (#97): no frontend code reads them yet, the theme installer will (micelio#400, #403). |
 
 #### `authors.find`
 
@@ -372,7 +402,7 @@ V15.3.1 is met with an accepted risk: the surplus fields below remain, and nothi
 | Object | Required | Surplus |
 | --- | --- | --- |
 | `(body)` | `data` | `meta` |
-| `data` | `name`, `description`, `url`, `defaultLocale`, `contactEmail`, `privacyContactEmail`, `privacyUpdatedAt`, `supportHandle`, `author`, `logo`, `favicon`, `defaultOgImage`, `socialLinks`, `modules`, `theme`, `homePage` | `id`, `documentId`, `tagline`, `securityContact`, `privacyJurisdiction`, `timezone`, `addressLocality`, `locale`, `createdAt`, `updatedAt`, `publishedAt` |
+| `data` | `name`, `description`, `url`, `defaultLocale`, `contactEmail`, `privacyContactEmail`, `privacyUpdatedAt`, `supportHandle`, `author`, `logo`, `favicon`, `defaultOgImage`, `socialLinks`, `modules`, `theme`, `homePage`, `fediverse` | `id`, `documentId`, `tagline`, `securityContact`, `privacyJurisdiction`, `timezone`, `addressLocality`, `locale`, `createdAt`, `updatedAt`, `publishedAt` |
 | `data.author` | `name`, `url` | `id` |
 | `data.logo` | as shared `media-site` | as shared `media-site` |
 | `data.favicon` | as shared `media-site` | as shared `media-site` |
@@ -382,6 +412,7 @@ V15.3.1 is met with an accepted risk: the surplus fields below remain, and nothi
 | `data.theme` | `themeId`, `defaultMode`, `displayFont`, `accentOverrides` | `themeVersion`, `themeDigest`, `id` |
 | `data.theme.accentOverrides` | `mode`, `color` | `id` |
 | `data.homePage` | as shared `relation-slug` | as shared `relation-slug` |
+| `data.fediverse` | `username` | `id` |
 | `meta` | as shared `meta-single` | as shared `meta-single` |
 
 ### Comments, sign in, the signed-in user and subscribers
@@ -635,6 +666,12 @@ The body is a map from a document id; each value has the keys of `(body)`.
 | Object | Required | Surplus |
 | --- | --- | --- |
 | `(body)` | `label`, `url` | `icon`, `iconPosition`, `external`, `download`, `id` |
+
+#### `section-group`
+
+| Object | Required | Surplus |
+| --- | --- | --- |
+| `(body)` | `groupId`, `tone` | `id` |
 
 #### `relation-slug`
 

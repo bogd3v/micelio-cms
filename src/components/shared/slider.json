@@ -1,9 +1,9 @@
 {
   "collectionName": "components_shared_sliders",
   "info": {
-    "displayName": "Slider",
+    "displayName": "Slider (retired: use Gallery)",
     "icon": "address-book",
-    "description": ""
+    "description": "Retired: its content moved to Gallery, variant slider. A save that sends it is refused."
   },
   "options": {},
   "attributes": {

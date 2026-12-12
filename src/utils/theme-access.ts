@@ -117,9 +117,10 @@ async function keepTheme(strapi: Core.Strapi, action: string, params: WriteParam
  * @remarks
  * The stored theme is narrowed to the fields the role may write, as Strapi narrowed `sent`, so what
  * Strapi removed is not a difference: the fields it may update when the site has the locale of an
- * update, and the ones it may create when the write adds a row. A field `sent` leaves out stays as
- * it is when Strapi merges (a clone, or an update that names the stored row) and is emptied when
- * Strapi writes a new row.
+ * update, and the ones it may create when the write adds a row. `sent` is narrowed the same way,
+ * because the core completes it before this guard with the stored value of each field that a caller
+ * without the permission left out. A field `sent` leaves out stays as it is when Strapi merges (a
+ * clone, or an update that names the stored row) and is emptied when Strapi writes a new row.
  */
 async function wouldChangeTheme(
   strapi: Core.Strapi,
@@ -134,12 +135,14 @@ async function wouldChangeTheme(
       : checker.sanitizeCreateInput
   const { theme } = await narrow({ theme: site.theme ?? null })
   const stored = isRecord(theme) ? theme : {}
+  const { theme: written } = await narrow({ theme: sent })
   const isMerged =
-    isRecord(sent) &&
-    (action === 'clone' || (action === 'update' && sent.id !== undefined && sent.id === stored.id))
+    isRecord(written) &&
+    (action === 'clone' ||
+      (action === 'update' && written.id !== undefined && written.id === stored.id))
   const { component } = strapi.contentType(SITE_UID).attributes.theme as { component: string }
   return !isDeepStrictEqual(
-    valuesOf(strapi, component, isMerged ? { ...stored, ...sent } : sent),
+    valuesOf(strapi, component, isMerged ? { ...stored, ...written } : written),
     valuesOf(strapi, component, stored)
   )
 }
@@ -159,8 +162,9 @@ async function wouldChangeTheme(
  * - left alone when the admin session may change the theme;
  * - refused (403, naming the permission) when another admin session saves it in the Content Manager
  *   and it would change the theme. Nothing of the save is stored;
- * - saved with the stored theme otherwise: the form sent the stored theme back, or the write is not one of
- *   the Content Manager.
+ * - saved with the stored theme otherwise: the form sent the stored theme back, or the write is not
+ *   one of the Content Manager and the core, whose guard runs first, let it through (it refuses a
+ *   change of the pin or of the installed themes by a caller without the permission).
  *
  * Calls outside a request (boot, seeding, cron) are left alone.
  */
@@ -175,7 +179,12 @@ export function restrictThemeWrites(strapi: Core.Strapi): void {
     const state = request?.state as RequestState | undefined
     if (!state) return next()
 
-    if (!('theme' in data)) {
+    const isFromForm = state.route?.info?.pluginName === CONTENT_MANAGER
+    const body = (request?.request.body ?? {}) as Fields
+    // On a create that names an existing site and sends no theme, the core puts the stored one in
+    // `data` before this guard: nobody sent it.
+    const isFilledByCore = isFromForm && context.action === 'create' && !('theme' in body)
+    if (!('theme' in data) || isFilledByCore) {
       await keepTheme(strapi, context.action, params)
       return next()
     }
@@ -183,7 +192,7 @@ export function restrictThemeWrites(strapi: Core.Strapi): void {
       throw new errors.ForbiddenError('An API token may not change the theme of a site')
     }
     const isAllowed = mayChangeTheme(state)
-    if (state.route?.info?.pluginName !== CONTENT_MANAGER) {
+    if (!isFromForm) {
       if (!isAllowed) await keepTheme(strapi, context.action, params)
       return next()
     }
@@ -194,10 +203,7 @@ export function restrictThemeWrites(strapi: Core.Strapi): void {
       .create({ userAbility: state.userAbility, model: SITE_UID }) as PermissionChecker
     // Strapi adds an empty value to a clone for each field the role may not write, so the theme a
     // person sent is read from the body: with none, the clone keeps the theme of its source.
-    const sent =
-      context.action === 'clone'
-        ? await checker.sanitizeCreateInput((request?.request.body ?? {}) as Fields)
-        : data
+    const sent = context.action === 'clone' ? await checker.sanitizeCreateInput(body) : data
     const isSent = 'theme' in sent
     if (isSent && isAllowed) return next()
     if (isSent) {

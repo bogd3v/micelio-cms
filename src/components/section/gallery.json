@@ -3,7 +3,7 @@
   "info": {
     "displayName": "Gallery",
     "icon": "images",
-    "description": "Images with their captions (each file's caption)"
+    "description": "Images, each with its own caption and credit"
   },
   "options": {},
   "attributes": {
@@ -18,7 +18,7 @@
     },
     "variant": {
       "type": "enumeration",
-      "enum": ["grid", "masonry"],
+      "enum": ["grid", "masonry", "slider"],
       "default": "grid",
       "required": true
     },
@@ -28,13 +28,13 @@
     "images": {
       "type": "media",
       "multiple": true,
-      "allowedTypes": ["images"],
-      "required": true
+      "allowedTypes": ["images"]
     },
     "items": {
       "type": "component",
       "repeatable": true,
-      "component": "shared.slide"
+      "component": "shared.slide",
+      "required": true
     },
     "tone": {
       "type": "enumeration",
@@ -50,6 +50,13 @@
       "type": "component",
       "repeatable": false,
       "component": "section.group"
+    }
+  },
+  "config": {
+    "attributes": {
+      "images": {
+        "hidden": true
+      }
     }
   }
 }

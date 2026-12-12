@@ -8,15 +8,56 @@ import {
   type SeededImages,
 } from './response-fields-seed-base'
 import type { SeededArticles } from './response-fields-seed-articles'
-import { SITE_UID } from '@micelio/strapi-plugin-core/strapi-server'
+import { REUSABLE_BLOCK_UID, SITE_UID } from '@micelio/strapi-plugin-core/strapi-server'
 import { defaultSiteRelation } from '../../src/utils/default-site'
+import { plantImages, plantSlider } from './retired-gallery'
 import { plantRetiredRichText } from './retired-rich-text'
 
 const ABOUT_UID = 'api::about.about'
 const GLOBAL_UID = 'api::global.global'
 const PAGE_UID = 'api::page.page'
 const SUBSCRIBER_UID = 'api::subscriber.subscriber'
+const SUPER_ADMIN = 'strapi-super-admin'
 const RETIRED_PLACEHOLDER = 'Retired rich text placeholder'
+
+/** Each page section in a group of its own: the frontend asks every one for its `group`. */
+const grouped = (sections: Data[]): Data[] =>
+  sections.map((section, index) =>
+    String(section.__component).startsWith('section.')
+      ? { ...section, group: { groupId: `band-${index}`, tone: 'raised' } }
+      : section
+  )
+
+/** A published reusable block: it is editorial in the core, so it is published by its transitions. */
+async function publishedReusableBlock(): Promise<{ documentId: string }> {
+  const block = await documents(REUSABLE_BLOCK_UID).create({
+    data: {
+      name: 'Fields block',
+      site: await defaultSiteRelation(strapi),
+      blocks: [{ __component: 'section.cta', title: 'Reused' }],
+    },
+  })
+  const role = await strapi.db.query('admin::role').findOne({ where: { code: SUPER_ADMIN } })
+  const admin = await strapi.service('admin::user').create({
+    email: 'fields-reusable@example.test',
+    firstname: 'Fields',
+    lastname: 'Reusable',
+    isActive: true,
+    roles: [role.id],
+  })
+  for (const to of ['in_review', 'published']) {
+    await strapi
+      .plugin('micelio')
+      .service('transitions')
+      .perform({
+        uid: REUSABLE_BLOCK_UID,
+        documentId: block.documentId,
+        to,
+        actor: { kind: 'user', id: admin.id, roles: [SUPER_ADMIN] },
+      })
+  }
+  return block
+}
 
 /** Creates a page with every section, the About page, the global type, the site settings and a subscriber. */
 export async function seedSite(
@@ -29,13 +70,14 @@ export async function seedSite(
   const tag = { documentId: articles.tagDocumentId }
 
   const pageImage = (file: number) => file
+  const reusable = await publishedReusableBlock()
   const page = await documents(PAGE_UID).create({
     data: {
       title: 'Fields page',
       slug: SEEDED.pageSlug,
       site: await defaultSiteRelation(strapi),
       seo,
-      sections: [
+      sections: grouped([
         {
           __component: 'section.hero',
           variant: 'split',
@@ -185,7 +227,12 @@ export async function seedSite(
           rows: [{ cells: ['Basic', '0'] }, { cells: ['Pro', '10'] }],
           headerColumn: true,
         },
-        { __component: 'section.gallery', variant: 'masonry', title: 'Gallery', images: [cover] },
+        {
+          __component: 'section.gallery',
+          variant: 'masonry',
+          title: 'Gallery',
+          items: [{ file: cover, caption: 'An item', credit }],
+        },
         {
           __component: 'section.scene',
           variant: 'inline',
@@ -195,10 +242,17 @@ export async function seedSite(
           title: 'Scene',
           text: 'Scene text',
         },
-      ],
+        {
+          __component: 'section.reusable',
+          reusableBlock: reusable.documentId,
+        },
+      ]),
     },
   })
   await documents(PAGE_UID).publish({ documentId: page.documentId })
+  // A save refuses the `images` of a gallery since #446, and the field stays for one release: stored
+  // as an old release did, before the Spanish version, which has no sections.
+  await plantImages(PAGE_UID, 'sections', page.documentId, 18, [cover])
   await documents(PAGE_UID).update({
     documentId: page.documentId,
     locale: 'es',
@@ -221,7 +275,7 @@ export async function seedSite(
     'en'
   )
 
-  await documents(ABOUT_UID).create({
+  const about = await documents(ABOUT_UID).create({
     data: {
       title: 'About',
       seo,
@@ -302,12 +356,21 @@ export async function seedSite(
         { __component: 'shared.quote', title: 'Quote', body: 'Body' },
         { __component: 'shared.media', file: sliderFile, caption: 'Figure', credit },
         {
-          __component: 'shared.slider',
+          __component: 'section.gallery',
+          variant: 'slider',
+          title: 'Gallery',
           items: [{ file: sliderFile, caption: 'Slide', credit }],
-          files: [sliderFile],
         },
+        { __component: 'shared.rich-text', body: 'Retired slider placeholder' },
       ],
     },
+  })
+
+  // The same for `shared.slider` and the `images` of a gallery (the last two blocks).
+  await plantImages(ABOUT_UID, 'blocks', about.documentId, 10, [cover])
+  await plantSlider(ABOUT_UID, about.documentId, 11, {
+    items: [{ file: sliderFile, caption: 'Slide', credit }],
+    files: [sliderFile],
   })
 
   await documents(GLOBAL_UID).create({
@@ -352,6 +415,7 @@ export async function seedSite(
         displayFont: 'archivo',
       },
       homePage: page.documentId,
+      fediverse: { username: 'fields' },
     },
   })
 

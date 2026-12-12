@@ -135,6 +135,8 @@ export const SHARED_SHAPES: Record<string, Shape> = {
     download: 'surplus',
     id: 'surplus',
   },
+  // The group key of a page section (ADR-0022 of micelio).
+  'section-group': { groupId: 'required', tone: 'required', id: 'surplus' },
   'relation-slug': { slug: 'required', id: 'surplus', documentId: 'surplus' },
 }
 
@@ -176,5 +178,27 @@ export const SHARED_BLOCKS: Record<string, Shape> = {
       },
     },
     files: { use: 'required', of: 'media-card' },
+  },
+  'section.gallery': {
+    id: 'required',
+    blockId: 'surplus',
+    __component: 'required',
+    variant: 'required',
+    title: 'required',
+    items: {
+      use: 'required',
+      of: {
+        id: 'required',
+        itemId: 'surplus',
+        file: { use: 'required', of: 'media-card' },
+        caption: 'required',
+        credit: { use: 'required', of: 'image-credit' },
+      },
+    },
+    images: { use: 'required', of: 'media-card' },
+    eyebrow: 'surplus',
+    anchor: 'surplus',
+    tone: 'surplus',
+    align: 'surplus',
   },
 }

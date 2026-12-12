@@ -3,7 +3,7 @@
   "info": {
     "displayName": "Slide",
     "icon": "picture",
-    "description": "One image of a slider, with its own caption and credit"
+    "description": "One image of a gallery, with its own caption and credit"
   },
   "options": {},
   "attributes": {

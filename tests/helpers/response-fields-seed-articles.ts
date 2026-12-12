@@ -1,4 +1,5 @@
 import { defaultSiteRelation } from '../../src/utils/default-site'
+import { plantImages, plantSlider } from './retired-gallery'
 import { SEEDED, credit, documents, seoOf, type SeededImages } from './response-fields-seed-base'
 
 const ARTICLE_UID = 'api::article.article'
@@ -90,10 +91,12 @@ export async function seedArticles(images: SeededImages): Promise<SeededArticles
           caption: 'A snippet',
         },
         {
-          __component: 'shared.slider',
+          __component: 'section.gallery',
+          variant: 'slider',
+          title: 'Gallery',
           items: [{ file: sliderFile, caption: 'Slide', credit }],
-          files: [sliderFile],
         },
+        { __component: 'shared.rich-text', body: 'Retired slider placeholder' },
       ],
       references: [
         {
@@ -116,6 +119,13 @@ export async function seedArticles(images: SeededImages): Promise<SeededArticles
     },
   })
   await documents(ARTICLE_UID).publish({ documentId: article.documentId })
+  // A save refuses `shared.slider` and the `images` of a gallery since #446, and both stay for one
+  // release: stored as an old release did, before the translation, which has no blocks.
+  await plantImages(ARTICLE_UID, 'blocks', article.documentId, 6, [sliderFile])
+  await plantSlider(ARTICLE_UID, article.documentId, 7, {
+    items: [{ file: sliderFile, caption: 'Slide', credit }],
+    files: [sliderFile],
+  })
   // A published translation, so `localizations` has an entry.
   await documents(ARTICLE_UID).update({
     documentId: article.documentId,

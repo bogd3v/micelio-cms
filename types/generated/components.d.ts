@@ -313,6 +313,20 @@ export interface MicelioSiteFediverse extends Struct.ComponentSchema {
   }
 }
 
+export interface MicelioSiteInstalledTheme extends Struct.ComponentSchema {
+  collectionName: 'components_micelio_site_installed_themes'
+  info: {
+    description: 'A data-only theme of the registry the site keeps installed: its id, exact version and package digest (micelio ADR 0009)'
+    displayName: 'Installed theme'
+    icon: 'brush'
+  }
+  attributes: {
+    themeDigest: Schema.Attribute.String & Schema.Attribute.Required
+    themeId: Schema.Attribute.String & Schema.Attribute.Required
+    themeVersion: Schema.Attribute.String & Schema.Attribute.Required
+  }
+}
+
 export interface MicelioSiteModules extends Struct.ComponentSchema {
   collectionName: 'components_micelio_site_modules'
   info: {
@@ -368,6 +382,13 @@ export interface MicelioSiteTheme extends Struct.ComponentSchema {
     displayFont: Schema.Attribute.Enumeration<
       ['archivo', 'fraunces', 'bricolage-grotesque', 'newsreader', 'space-grotesk']
     >
+    installed: Schema.Attribute.Component<'micelio-site.installed-theme', true> &
+      Schema.Attribute.SetMinMax<
+        {
+          max: 8
+        },
+        number
+      >
     themeDigest: Schema.Attribute.String &
       Schema.Attribute.SetMinMaxLength<{
         maxLength: 128
@@ -502,7 +523,7 @@ export interface SectionFeatureItem extends Struct.ComponentSchema {
 export interface SectionGallery extends Struct.ComponentSchema {
   collectionName: 'components_section_galleries'
   info: {
-    description: "Images with their captions (each file's caption)"
+    description: 'Images, each with its own caption and credit'
     displayName: 'Gallery'
     icon: 'images'
   }
@@ -512,12 +533,12 @@ export interface SectionGallery extends Struct.ComponentSchema {
     blockId: Schema.Attribute.String
     eyebrow: Schema.Attribute.String
     group: Schema.Attribute.Component<'section.group', false>
-    images: Schema.Attribute.Media<'images', true> & Schema.Attribute.Required
-    items: Schema.Attribute.Component<'shared.slide', true>
+    images: Schema.Attribute.Media<'images', true>
+    items: Schema.Attribute.Component<'shared.slide', true> & Schema.Attribute.Required
     title: Schema.Attribute.String
     tone: Schema.Attribute.Enumeration<['default', 'raised', 'accent']> &
       Schema.Attribute.DefaultTo<'default'>
-    variant: Schema.Attribute.Enumeration<['grid', 'masonry']> &
+    variant: Schema.Attribute.Enumeration<['grid', 'masonry', 'slider']> &
       Schema.Attribute.Required &
       Schema.Attribute.DefaultTo<'grid'>
   }
@@ -1191,7 +1212,7 @@ export interface SharedSeo extends Struct.ComponentSchema {
 export interface SharedSlide extends Struct.ComponentSchema {
   collectionName: 'components_shared_slides'
   info: {
-    description: 'One image of a slider, with its own caption and credit'
+    description: 'One image of a gallery, with its own caption and credit'
     displayName: 'Slide'
     icon: 'picture'
   }
@@ -1206,8 +1227,8 @@ export interface SharedSlide extends Struct.ComponentSchema {
 export interface SharedSlider extends Struct.ComponentSchema {
   collectionName: 'components_shared_sliders'
   info: {
-    description: ''
-    displayName: 'Slider'
+    description: 'Retired: its content moved to Gallery, variant slider. A save that sends it is refused.'
+    displayName: 'Slider (retired: use Gallery)'
     icon: 'address-book'
   }
   attributes: {
@@ -1427,6 +1448,7 @@ declare module '@strapi/strapi' {
       'micelio-site.accent-override': MicelioSiteAccentOverride
       'micelio-site.author': MicelioSiteAuthor
       'micelio-site.fediverse': MicelioSiteFediverse
+      'micelio-site.installed-theme': MicelioSiteInstalledTheme
       'micelio-site.modules': MicelioSiteModules
       'micelio-site.social-link': MicelioSiteSocialLink
       'micelio-site.theme': MicelioSiteTheme

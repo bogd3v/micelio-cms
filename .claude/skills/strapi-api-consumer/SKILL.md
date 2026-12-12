@@ -46,7 +46,7 @@ GET /api/articles?populate[cover][fields][0]=url
 GET /api/articles?populate[blocks][populate][file][fields][0]=url
 ```
 
-For dynamic-zone media blocks (`shared.media`, `shared.slider`), populate the nested `file` field so consumers receive real URLs. `populate=*` only reaches one level, so the article page populates figures and their credits explicitly:
+For dynamic-zone media blocks (`shared.media`, `section.gallery`), populate the nested `file` field so consumers receive real URLs. `populate=*` only reaches one level, so the article page populates figures and their credits explicitly:
 
 ```js
 populate: {
@@ -55,7 +55,7 @@ populate: {
   blocks: {
     on: {
       'shared.media': { populate: { file: true, credit: true } },
-      'shared.slider': { populate: { items: { populate: { file: true, credit: true } } } },
+      'section.gallery': { populate: { items: { populate: { file: true, credit: true } } } },
       'shared.code': true,
       'shared.table': { populate: '*' },
       'shared.playground': true,
@@ -66,7 +66,7 @@ populate: {
 
 With fragments (`on`), a component that is not named is **dropped** from the response, so every block type the page renders must be listed.
 
-Each figure has a `caption` and a `credit` (`shared.image-credit`, see the `strapi-media` skill); the frontend maps `kind` and `license` to labels and license URLs and numbers figures (`FIG. nn`). Read slider images from `items` (one caption and credit per image), not the legacy `files`.
+Each figure has a `caption` and a `credit` (`shared.image-credit`, see the `strapi-media` skill); the frontend maps `kind` and `license` to labels and license URLs and numbers figures (`FIG. nn`). Read the images of a gallery from `items` (one caption and credit per image), not from `images`, which is retired and empty, as `shared.slider` is (#446).
 
 Playgrounds (`shared.playground`, micelio's heavy island of ADR 0006) are code the reader can run: `runtime` (`python` | `sql` | `javascript`), `code` (≤ 5,000 characters), and optionally `expectedOutput` (≤ 5,000, shown without running and as the no-JS fallback), `setup` (≤ 20,000, hidden code run before `code`, e.g. SQL tables) and `caption`. They have no nested fields, so `'shared.playground': true` returns them whole. Drafts may lack `runtime` or `code`; publishing requires both. Only the caption goes into `plainText` and search.
 
