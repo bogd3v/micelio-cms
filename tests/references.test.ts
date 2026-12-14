@@ -6,6 +6,7 @@ import { citedKeys, citationOrder } from '../src/api/article/utils/citations'
 import { markdownToPlainText } from '../src/api/article/utils/plain-text'
 import type { Modules } from '@strapi/strapi'
 import type { ApiDocument } from './helpers/api-types'
+import { elementAt } from './helpers/elements'
 
 const ARTICLE_UID = 'api::article.article'
 
@@ -100,9 +101,10 @@ describe('Article references', () => {
       .query({ filters: { slug: { $eq: 'with-sources' } }, populate: 'references' })
       .expect(200)
 
-    const [article] = res.body.data as (ApiDocument & {
-      references: { key: string; doi?: string }[]
-    })[]
+    const article = elementAt(
+      res.body.data as (ApiDocument & { references: { key: string; doi?: string }[] })[],
+      0
+    )
     expect(article.references.map((entry) => entry.key)).toEqual([
       'lewis-2020',
       'karpukhin-2020',
@@ -118,7 +120,7 @@ describe('Article references', () => {
       url: 'https://arxiv.org/abs/2005.11401',
       accessedAt: '2026-09-11',
     })
-    expect(article.references[1].doi).toBe('10.18653/v1/2020.emnlp-main.550')
+    expect(elementAt(article.references, 1).doi).toBe('10.18653/v1/2020.emnlp-main.550')
   })
 
   it('rejects a citation without a reference, naming the key', async () => {
@@ -174,7 +176,10 @@ describe('Article references', () => {
       .get('/api/articles')
       .query({ filters: { slug: { $eq: 'language-of-sources' } }, populate: 'references' })
       .expect(200)
-    const [article] = res.body.data as (ApiDocument & { references: { language?: string }[] })[]
+    const article = elementAt(
+      res.body.data as (ApiDocument & { references: { language?: string }[] })[],
+      0
+    )
     expect(article.references).toMatchObject([
       { key: 'en-source', language: 'en' },
       { key: 'pt-source', language: 'pt-BR' },
@@ -200,7 +205,10 @@ describe('Article references', () => {
       .get('/api/articles')
       .query({ filters: { slug: { $eq: 'no-language' } }, populate: 'references' })
       .expect(200)
-    const [article] = res.body.data as (ApiDocument & { references: { language?: string }[] })[]
+    const article = elementAt(
+      res.body.data as (ApiDocument & { references: { language?: string }[] })[],
+      0
+    )
     expect(article.references).toMatchObject([{ key: 'plain', language: null }])
   })
 

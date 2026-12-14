@@ -154,9 +154,11 @@ describe('the real Strapi logger with config/logger', () => {
         done()
       },
     })
+    // Widened: the override's `format` is not typed as winston's `Format`.
+    const override: object = loggerConfig()
     const logger = createLogger({
       level: 'http',
-      ...(loggerConfig() as Parameters<typeof createLogger>[0]),
+      ...override,
       transports: [new winston.transports.Stream({ stream })],
     })
     const withDetail = Object.assign(new Error('whole'), { detail: 'Key (email)=(a@example.com)' })

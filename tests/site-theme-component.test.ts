@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from '@jest/globals'
 import { setupStrapi, cleanupStrapi } from './strapi'
+import { present } from './helpers/elements'
 
 // The theme of the site is the core's component `micelio-site.theme`, whose `themeId` is a plain
 // string. The host gives it the picker as its input and the pin its own component had
@@ -8,9 +9,12 @@ import { setupStrapi, cleanupStrapi } from './strapi'
 describe('The theme component of the site', () => {
   type Attribute = Record<string, unknown>
   const attributes = () =>
-    (strapi.components as unknown as Record<string, { attributes: Record<string, Attribute> }>)[
+    present(
+      (strapi.components as unknown as Record<string, { attributes: Record<string, Attribute> }>)[
+        'micelio-site.theme'
+      ],
       'micelio-site.theme'
-    ].attributes
+    ).attributes
 
   beforeAll(async () => {
     await setupStrapi()

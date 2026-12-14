@@ -1,6 +1,7 @@
 import { describe, it, expect } from '@jest/globals'
 import type { ResponseRoute, Shape } from '../src/constants/response-fields'
 import { assertShape, checkBodies, routeById } from './helpers/response-fields'
+import { present } from './helpers/elements'
 
 // The checker behind the response field suites. No Strapi: these run in
 // milliseconds and prove that a field added to a response, or a required one
@@ -123,7 +124,7 @@ describe('the constants against a response that grows', () => {
   })
 
   it('fails when a key is removed from a copy of the listed set', () => {
-    const data = ranking.body.data
+    const data = present(ranking.body.data, 'fediverse.ranking data')
     if (typeof data === 'string' || data.of === undefined || typeof data.of === 'string') {
       throw new Error('fediverse.ranking has an inline shape')
     }

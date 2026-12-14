@@ -2,6 +2,7 @@ import { describe, it, expect, jest, afterEach } from '@jest/globals'
 import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { asClient, restoreRateLimitEnv, setRateLimitEnv } from './helpers/rate-limit-env'
+import { elementAt } from './helpers/elements'
 
 const COMMENT_PATH = '/api/comments/api::article.article:rate-limit-target'
 
@@ -51,7 +52,7 @@ describe('Rate limiting: TRUST_PROXY at boot and at runtime', () => {
             .set(asClient(`203.0.113.${i + 1}`))
         const warnings = warn.mock.calls.filter(([m]) => String(m).includes('TRUST_PROXY=false'))
         expect(warnings).toHaveLength(1)
-        expect(String(warnings[0][0])).not.toContain('203.0.113')
+        expect(String(elementAt(warnings, 0)[0])).not.toContain('203.0.113')
       } finally {
         warn.mockRestore()
       }

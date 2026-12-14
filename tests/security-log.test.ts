@@ -2,6 +2,7 @@ import { describe, expect, it } from '@jest/globals'
 import { SECURITY_EVENTS, SECURITY_EVENT_OUTCOMES } from '../src/constants/security-events'
 import type { SecurityLogHost } from '../src/types/security-events'
 import { hashIdentifier, logSecurityEvent, securityLogSecret } from '../src/utils/security-log'
+import { elementAt } from './helpers/elements'
 
 type Line = { level: 'info' | 'warn'; message: string; meta: Record<string, unknown> | undefined }
 
@@ -33,8 +34,8 @@ describe('logSecurityEvent', () => {
       reason: 'invalid-credentials',
     })
     expect(lines).toHaveLength(1)
-    expect(lines[0].message).toBe('security: auth.login.failure')
-    expect(lines[0].meta).toEqual({
+    expect(elementAt(lines, 0).message).toBe('security: auth.login.failure')
+    expect(elementAt(lines, 0).meta).toEqual({
       event: 'auth.login.failure',
       outcome: 'failure',
       requestId: 'req-1',
@@ -74,11 +75,11 @@ describe('logSecurityEvent', () => {
     for (const secret of [EMAIL, 'reader%40', 'reader', IP, 'db8', PASSWORD, TOKEN, resetCode]) {
       expect(output).not.toContain(secret)
     }
-    expect(lines[0].meta).not.toHaveProperty('actor')
-    expect(lines[0].meta).not.toHaveProperty('client')
-    expect(lines[0].meta).not.toHaveProperty('requestId')
-    expect(lines[0].meta).not.toHaveProperty('reason')
-    expect(lines[1].meta?.path).toContain('/reset/[redacted]/x/')
+    expect(elementAt(lines, 0).meta).not.toHaveProperty('actor')
+    expect(elementAt(lines, 0).meta).not.toHaveProperty('client')
+    expect(elementAt(lines, 0).meta).not.toHaveProperty('requestId')
+    expect(elementAt(lines, 0).meta).not.toHaveProperty('reason')
+    expect(elementAt(lines, 1).meta?.path).toContain('/reset/[redacted]/x/')
   })
 
   it('keeps only a server-style request id', () => {
@@ -138,13 +139,13 @@ describe('logSecurityEvent', () => {
     logSecurityEvent(host, SECURITY_EVENTS.accessForbidden, {
       path: '/api/articles?status=draft&token=abc#frag',
     })
-    expect(lines[0].meta?.path).toBe('/api/articles')
+    expect(elementAt(lines, 0).meta?.path).toBe('/api/articles')
   })
 
   it('drops format characters such as a bidi override from a decoded path', () => {
     const { host, lines } = fakeStrapi()
     logSecurityEvent(host, SECURITY_EVENTS.accessForbidden, { path: '/a%E2%80%AEb%E2%80%8Bc' })
-    expect(lines[0].meta?.path).toBe('/a b c')
+    expect(elementAt(lines, 0).meta?.path).toBe('/a b c')
   })
 
   it('removes control characters and caps the length of the path', () => {
@@ -152,15 +153,15 @@ describe('logSecurityEvent', () => {
     logSecurityEvent(host, SECURITY_EVENTS.accessForbidden, { path: '/a\r\nwarn: forged\u0000b' })
     logSecurityEvent(host, SECURITY_EVENTS.accessForbidden, { path: '\n\t' })
     logSecurityEvent(host, SECURITY_EVENTS.accessForbidden, { path: '/x'.repeat(500) })
-    expect(lines[0].meta?.path).toBe('/a warn: forged b')
-    expect(lines[1].meta).not.toHaveProperty('path')
-    expect((lines[2].meta?.path as string).length).toBe(200)
+    expect(elementAt(lines, 0).meta?.path).toBe('/a warn: forged b')
+    expect(elementAt(lines, 1).meta).not.toHaveProperty('path')
+    expect((elementAt(lines, 2).meta?.path as string).length).toBe(200)
   })
 
   it('omits fields that are not given', () => {
     const { host, lines } = fakeStrapi()
     logSecurityEvent(host, SECURITY_EVENTS.rateLimitRejected)
-    expect(lines[0].meta).toEqual({ event: 'rate-limit.rejected', outcome: 'failure' })
+    expect(elementAt(lines, 0).meta).toEqual({ event: 'rate-limit.rejected', outcome: 'failure' })
   })
 })
 

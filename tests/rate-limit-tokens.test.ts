@@ -3,13 +3,21 @@ import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { getRole } from './helpers/permissions'
 import { asClient, restoreRateLimitEnv, setRateLimitEnv } from './helpers/rate-limit-env'
+import { present } from './helpers/elements'
 
 const TOKEN_UID = 'admin::api-token'
 const SECRET = 'forwarder-secret-0123456789-abcdefghij'
 const COMMENT_PATH = '/api/comments/api::article.article:rate-limit-target'
 
 describe('Rate limiting: API tokens', () => {
-  const tokens: Record<string, string> = {}
+  const tokens = {
+    frontend: '',
+    second: '',
+    late: '',
+    expired: '',
+    admin: '',
+    'admin-mcp': '',
+  }
   let userJwt: string
 
   const http = () => request(strapi.server.httpServer)
@@ -32,7 +40,7 @@ describe('Rate limiting: API tokens', () => {
     await setupStrapi()
 
     const service = strapi.service(TOKEN_UID)
-    for (const name of ['frontend', 'second', 'late', 'expired']) {
+    for (const name of ['frontend', 'second', 'late', 'expired'] as const) {
       tokens[name] = (await service.create({ name, type: 'read-only', lifespan: null })).accessKey
     }
     // A token past its expiry.
@@ -51,12 +59,15 @@ describe('Rate limiting: API tokens', () => {
       isActive: true,
       roles: [superAdmin.id],
     })
-    const adminTokens = (
-      strapi.admin as unknown as {
-        services: Record<string, { create(a: object, u: object): Promise<{ accessKey: string }> }>
-      }
-    ).services['api-token-admin']
-    for (const name of ['admin', 'admin-mcp']) {
+    const adminTokens = present(
+      (
+        strapi.admin as unknown as {
+          services: Record<string, { create(a: object, u: object): Promise<{ accessKey: string }> }>
+        }
+      ).services['api-token-admin'],
+      'api-token-admin'
+    )
+    for (const name of ['admin', 'admin-mcp'] as const) {
       tokens[name] = (await adminTokens.create({ name, lifespan: null }, owner)).accessKey
     }
 

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from '@jest/globals'
 import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { defaultSiteRelation } from '../src/utils/default-site'
+import { elementAt } from './helpers/elements'
 
 // The content API of category and tag is a contract with the frontend (standard, section 6). The
 // core plugin owns the types now and the distribution adds `articles` to them
@@ -127,9 +128,10 @@ describe('Category and tag in the content API', () => {
     const populated = await get('/api/tags?populate=articles')
     expect(populated.status).toBe(200)
     expect(
-      (stable(populated.body) as { data: { articles: { slug: string }[] }[] }).data[0].articles.map(
-        ({ slug }) => slug
-      )
+      elementAt(
+        (stable(populated.body) as { data: { articles: { slug: string }[] }[] }).data,
+        0
+      ).articles.map(({ slug }) => slug)
     ).toEqual(['beds'])
   })
 })

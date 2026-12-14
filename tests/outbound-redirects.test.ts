@@ -5,6 +5,7 @@ import type { Core } from '@strapi/strapi'
 import { isRefusedRedirect } from '../src/utils/refused-redirect'
 import { createRebuildHook } from '../src/utils/rebuild-hook'
 import { fetchPathVisitors, fetchWebsiteTotals } from '../src/api/article-stat/utils/umami-client'
+import { elementAt } from './helpers/elements'
 
 // V15.3.2 (#179): outbound calls refuse redirects. undici forwards custom
 // headers and resends POST bodies on 307/308, so the target must never be hit.
@@ -80,7 +81,7 @@ describe('Outbound calls refuse redirects', () => {
       expect(targetHits).toBe(0)
       const warnings = logs.filter((entry) => entry.level === 'warn')
       expect(warnings).toHaveLength(1)
-      expect(warnings[0].message).toMatch(/redirect/i)
+      expect(elementAt(warnings, 0).message).toMatch(/redirect/i)
       expect(logs.filter((entry) => entry.level === 'error')).toHaveLength(0)
       const everything = logs.map((entry) => entry.message).join('\n')
       expect(everything).not.toContain('do-not-log')

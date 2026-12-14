@@ -4,6 +4,7 @@ import type { Context } from 'koa'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { asClient, restoreRateLimitEnv, setRateLimitEnv } from './helpers/rate-limit-env'
 import { createForwarder } from '../src/utils/rate-limit/forwarder'
+import { elementAt } from './helpers/elements'
 
 const SECRET = 'forwarder-secret-0123456789-abcdefghij'
 const COMMENT_PATH = '/api/comments/api::article.article:rate-limit-target'
@@ -105,7 +106,10 @@ describe('Rate limiting: frontend forwarder', () => {
   it('falls back to the peer when the forwarded address is invalid', async () => {
     const peer = asClient('203.0.113.84')
     const results = await statuses(5, (i) =>
-      postComment({ ...peer, ...forwarded(['garbage', '999.1.1.1', '', 'a, b', 'x'][i]) })
+      postComment({
+        ...peer,
+        ...forwarded(elementAt(['garbage', '999.1.1.1', '', 'a, b', 'x'], i)),
+      })
     )
     expect(results.slice(0, 3)).not.toContain(429)
     expect(results.slice(3)).toEqual([429, 429])

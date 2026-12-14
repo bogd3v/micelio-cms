@@ -11,6 +11,7 @@ import {
 import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { getRole } from './helpers/permissions'
+import { elementAt } from './helpers/elements'
 
 const PASSWORD = 'Sup3r-secret'
 const ADMIN_PASSWORD = 'Password123!'
@@ -33,7 +34,7 @@ describe('Refused token events (ASVS V16.3.1)', () => {
   const events = () => securityLines().map((l) => l.meta.event)
   const only = () => {
     expect(securityLines()).toHaveLength(1)
-    return securityLines()[0]
+    return elementAt(securityLines(), 0)
   }
   const bearer = (token: string) => ({ Authorization: `Bearer ${token}` })
   const jwtFor = (user: { id: number }) =>

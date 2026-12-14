@@ -41,14 +41,14 @@ interface Fake {
   /** The i18n plugin's locales service. */
   locales?: unknown
   /** `contentType(uid).attributes`, by uid. */
-  types?: Record<string, object>
+  types?: Record<string, object> | undefined
   components?: Record<string, { attributes: object }>
   /** `store.get(marker)`. */
   marker?: unknown
   /** The users-permissions plugin store, by key. */
   stored?: Record<string, unknown>
   /** The attributes of the site's metadata. */
-  metadata?: object
+  metadata?: object | undefined
 }
 
 const LOCALES = {

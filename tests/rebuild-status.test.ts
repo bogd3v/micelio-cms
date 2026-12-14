@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseRebuildStatus, readLastRebuild } from '../src/utils/rebuild-status'
+import { elementAt } from './helpers/elements'
 
 // The builder's last run (#405): scripts/builder-last-run.sh writes the file, the CMS parses it.
 // The wrapper is run for real, around a fake builder that prints what the real one prints.
@@ -409,7 +410,9 @@ describe('The builder wrapper and the last rebuild', () => {
           `Static theme: the theme the site settings name ("starter") was not ready after ${i + 1} s`
       )
       expect(parseRebuildStatus(file('exit=1', ...many))?.reasons).toHaveLength(5)
-      expect(parseRebuildStatus(file('exit=1', many[0], many[0]))?.reasons).toHaveLength(1)
+      expect(
+        parseRebuildStatus(file('exit=1', elementAt(many, 0), elementAt(many, 0)))?.reasons
+      ).toHaveLength(1)
     })
 
     it('answers null for text that is not a status file, and null time for a bad time', () => {

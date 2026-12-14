@@ -12,6 +12,7 @@ import {
   seedSingleType,
   type SeededSettings,
 } from './helpers/site-settings-seed'
+import { elementAt } from './helpers/elements'
 
 // Boot step of #415 (ADR-0017, D3): the single type's attributes are copied into the default site,
 // per locale, once. The readers still read the single type.
@@ -155,7 +156,7 @@ describe('Site settings copied into the default site', () => {
     const report = await copySiteSettingsToSite(strapi)
 
     const declared = Object.keys(siteSettingSchema.attributes)
-    const written = (report?.written ?? []).map((entry) => entry.split('.')[1])
+    const written = (report?.written ?? []).map((entry) => elementAt(entry.split('.'), 1))
     expect(written.length).toBeGreaterThan(0)
     expect(written.filter((name) => !declared.includes(name))).toEqual([])
   })
