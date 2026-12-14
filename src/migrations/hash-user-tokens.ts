@@ -35,8 +35,9 @@ export async function hashUserTokens(strapi: Core.Strapi): Promise<number> {
       orderBy: { id: 'asc' },
       limit: BATCH_SIZE,
     })) as TokenRow[]
-    if (rows.length === 0) return rewritten
-    lastId = rows[rows.length - 1].id
+    const last = rows[rows.length - 1]
+    if (!last) return rewritten
+    lastId = last.id
 
     for (const row of rows) {
       for (const column of TOKEN_COLUMNS) {

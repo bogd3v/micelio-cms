@@ -17,7 +17,7 @@ export const REBUILD_EVENT_TYPE = 'micelio-content'
 export interface RebuildHookConfig {
   url: string
   /** Sent as `Authorization: Bearer` (a GitHub token for `repository_dispatch`). */
-  token?: string
+  token?: string | undefined
   /** Changes within this window produce one call. */
   debounceMs: number
   /** Attempts after the first one fails, with doubling delays. */
@@ -29,7 +29,7 @@ export interface RebuildHookConfig {
 interface RebuildChange {
   uid: string
   event: string
-  documentId?: string
+  documentId?: string | undefined
   locale?: string | null
 }
 

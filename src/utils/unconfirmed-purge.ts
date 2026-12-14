@@ -110,7 +110,8 @@ async function purgeUsers(
       orderBy: { id: 'asc' },
       limit: BATCH_SIZE,
     })) as { id: number }[]
-    if (batch.length === 0) return { deleted, failed }
+    const last = batch[batch.length - 1]
+    if (!last) return { deleted, failed }
 
     for (const { id } of batch) {
       try {
@@ -134,7 +135,7 @@ async function purgeUsers(
         failed += 1
       }
     }
-    cursor = batch[batch.length - 1].id
+    cursor = last.id
   }
 }
 
@@ -149,7 +150,8 @@ async function purgeSubscribers(strapi: Core.Strapi, cutoff: Date): Promise<numb
       orderBy: { id: 'asc' },
       limit: BATCH_SIZE,
     })) as { id: number }[]
-    if (batch.length === 0) return deleted
+    const last = batch[batch.length - 1]
+    if (!last) return deleted
 
     const ids = batch.map((row) => row.id)
     // The filter again: a subscriber confirmed since the read is not deleted.
@@ -157,7 +159,7 @@ async function purgeSubscribers(strapi: Core.Strapi, cutoff: Date): Promise<numb
       .query(SUBSCRIBER_UID)
       .deleteMany({ where: { ...filter, id: { $in: ids } } })) as { count: number }
     deleted += count
-    cursor = ids[ids.length - 1]
+    cursor = last.id
   }
 }
 

@@ -43,7 +43,8 @@ export async function hashSubscriberTokens(strapi: Core.Strapi): Promise<number>
       orderBy: { id: 'asc' },
       limit: BATCH_SIZE,
     })) as TokenRow[]
-    if (rows.length === 0) return hashed
+    const last = rows[rows.length - 1]
+    if (!last) return hashed
 
     for (const row of rows) {
       for (const field of TOKEN_FIELDS) {
@@ -57,6 +58,6 @@ export async function hashSubscriberTokens(strapi: Core.Strapi): Promise<number>
         hashed += updated.count
       }
     }
-    lastId = rows[rows.length - 1].id
+    lastId = last.id
   }
 }

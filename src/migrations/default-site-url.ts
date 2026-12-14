@@ -37,7 +37,8 @@ export async function ensureDefaultSiteUrl(strapi: Core.Strapi): Promise<string 
     where: { isDefault: true },
     select: ['documentId', 'locale', 'url'],
   })) as { documentId: string; locale: string; url: string | null }[]
-  if (rows.length === 0 || rows.some((row) => row.url)) return null
+  const [firstRow] = rows
+  if (!firstRow || rows.some((row) => row.url)) return null
 
   const defaultLocale = (await (
     strapi.plugin('i18n').service('locales') as { getDefaultLocale: () => Promise<string> }
@@ -50,10 +51,10 @@ export async function ensureDefaultSiteUrl(strapi: Core.Strapi): Promise<string 
   if (!origin) return null
 
   // `url` is not localized, so Strapi writes it to every locale of the site.
-  const row = rows.find((candidate) => candidate.locale === defaultLocale) ?? rows[0]
+  const row = rows.find((candidate) => candidate.locale === defaultLocale) ?? firstRow
   const sites = strapi.documents(SITE_UID as UID.ContentType)
   // The host's types do not know the core's attributes.
-  type Data = Parameters<typeof sites.update>[0]['data']
+  type Data = NonNullable<Parameters<typeof sites.update>[0]['data']>
   await sites.update({
     documentId: row.documentId,
     locale: row.locale,

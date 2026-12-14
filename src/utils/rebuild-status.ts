@@ -85,7 +85,7 @@ function parseReason(line: string): RebuildReason {
       ...NOTHING,
       code: 'theme-refused',
       rule,
-      detail: detailOf(rule, refused[1], refused[3]),
+      detail: detailOf(rule, String(refused[1]), String(refused[3])),
     }
   }
   const notReady = THEME_NOT_READY.exec(text)

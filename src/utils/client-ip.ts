@@ -18,9 +18,9 @@ export function expandIPv6(address: string): number[] | null {
   const lastColon = text.lastIndexOf(':')
   const tail = text.slice(lastColon + 1)
   if (tail.includes('.')) {
-    const octets = tail.split('.').map(Number)
-    const high = ((octets[0] << 8) | octets[1]).toString(16)
-    const low = ((octets[2] << 8) | octets[3]).toString(16)
+    const octets = Buffer.from(tail.split('.').map(Number))
+    const high = octets.readUInt16BE(0).toString(16)
+    const low = octets.readUInt16BE(2).toString(16)
     text = `${text.slice(0, lastColon + 1)}${high}:${low}`
   }
   const [head, rest] = text.split('::')
@@ -72,7 +72,10 @@ export function normalizeIp(raw: string | null | undefined): string | null {
   const groups = expandIPv6(text)
   if (!groups) return null
   if (groups.slice(0, 5).every((g) => g === 0) && groups[5] === 0xffff) {
-    return `${groups[6] >> 8}.${groups[6] & 255}.${groups[7] >> 8}.${groups[7] & 255}`
+    return groups
+      .slice(6)
+      .flatMap((g) => [g >> 8, g & 255])
+      .join('.')
   }
   return compressIPv6(groups)
 }

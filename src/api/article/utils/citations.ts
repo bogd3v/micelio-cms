@@ -46,7 +46,8 @@ export function citedKeys(markdown: string): string[] {
   const prose = markdown.replace(CODE_PATTERN, '')
   const keys: string[] = []
   for (const match of prose.matchAll(CITATION_PATTERN)) {
-    for (const part of match[1].split(';')) keys.push(part.trim().slice(1))
+    // The whole match is the group in brackets.
+    for (const part of match[0].slice(1, -1).split(';')) keys.push(part.trim().slice(1))
   }
   return keys
 }

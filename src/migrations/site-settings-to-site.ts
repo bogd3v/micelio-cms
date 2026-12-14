@@ -176,7 +176,9 @@ export async function copySiteSettingsToSite(
       ([name]) => !SYSTEM_ATTRIBUTES.has(name)
     )
   )
-  const targetAttributes = target.attributes as unknown as Attributes
+  // `missing` below stops the copy when the site lacks one of the single type's attributes.
+  const targetAttributes = target.attributes as unknown as Attributes &
+    Record<typeof FEDIVERSE_ATTRIBUTE, Attributes[string]>
   const missing = Object.keys(sourceAttributes).filter((name) => !(name in targetAttributes))
   if (missing.length > 0) {
     strapi.log.error(
@@ -218,7 +220,7 @@ export async function copySiteSettingsToSite(
   const sites = strapi.documents(SITE_UID as UID.ContentType)
   const populate = populateFor(strapi, sourceAttributes)
   // The host's types do not know the core's attributes.
-  type Data = Parameters<typeof sites.update>[0]['data']
+  type Data = NonNullable<Parameters<typeof sites.update>[0]['data']>
 
   const report: SiteSettingsCopyReport = { locales, written: [], failed: [] }
   const readSite = async (locale: string): Promise<Row | null> =>
@@ -265,7 +267,8 @@ export async function copySiteSettingsToSite(
     // A localized value is held by the site's row of the same locale. A value that is not localized
     // is shared by the rows, so any row of the site holds it, even when none is in this locale.
     const own = siteLocales.includes(locale) ? await readSite(locale) : null
-    const shared = own ?? (siteLocales.length > 0 ? await readSite(siteLocales[0]) : null)
+    const [anyLocale] = siteLocales
+    const shared = own ?? (anyLocale === undefined ? null : await readSite(anyLocale))
     const data: Row = {}
     for (const [name, attribute] of Object.entries(sourceAttributes)) {
       if (!first && !isLocalized(attribute)) continue

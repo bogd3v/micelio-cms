@@ -207,7 +207,7 @@ function refusedFields(answer: AdminAnswer): Set<string> {
   if (Array.isArray(details.errors)) {
     for (const entry of details.errors as Array<{ path?: unknown }>) {
       const path = Array.isArray(entry?.path) ? entry.path[0] : entry?.path
-      if (typeof path === 'string') fields.add(path.split('.')[0])
+      if (typeof path === 'string') fields.add(String(path.split('.')[0]))
     }
   }
   return fields

@@ -47,6 +47,9 @@ export default function ThemePicker({ name, value, disabled, error, hint, requir
   const prefix = name.slice(0, name.lastIndexOf('.') + 1);
   const pinnedVersion = useForm('ThemePicker', (state) => (state.values as Record<string, Record<string, string | null> | undefined>)[prefix.slice(0, -1)]?.themeVersion ?? null);
   const [model, setModel] = useState<PickerModel | null>(null);
+  // The design system takes no explicit `undefined`: each value here is the one it reads as none.
+  const fieldState = { error: [error].join(''), required: Boolean(required) };
+  const inactive = Boolean(disabled);
 
   useEffect(() => {
     const query = new URLSearchParams();
@@ -82,12 +85,12 @@ export default function ThemePicker({ name, value, disabled, error, hint, requir
   if (!model.indexAvailable) {
     return (
       <Flex direction="column" alignItems="stretch" gap={2}>
-      <Field.Root name={name} error={error} hint={hint} required={required}>
+      <Field.Root name={name} hint={hint} {...fieldState}>
         <Field.Label>{label}</Field.Label>
         <TextInput
           name={name}
           value={value ?? ''}
-          disabled={disabled}
+          disabled={inactive}
           onChange={(event: { target: { value: string } }) => onChange({ target: { name, value: event.target.value || null, type: 'string' } })}
         />
         <Field.Hint />
@@ -110,9 +113,9 @@ export default function ThemePicker({ name, value, disabled, error, hint, requir
 
   return (
     <Flex direction="column" alignItems="stretch" gap={2}>
-      <Field.Root name={name} error={error} hint={hint} required={required}>
+      <Field.Root name={name} hint={hint} {...fieldState}>
         <Field.Label>{label}</Field.Label>
-        <SingleSelect name={name} value={value || DEFAULT_VALUE} disabled={disabled} onChange={(next: string | number) => pick(next === DEFAULT_VALUE ? '' : String(next))}>
+        <SingleSelect name={name} value={value || DEFAULT_VALUE} disabled={inactive} onChange={(next: string | number) => pick(next === DEFAULT_VALUE ? '' : String(next))}>
           <SingleSelectOption value={DEFAULT_VALUE}>{formatMessage({ id: 'micelio.themePicker.default', defaultMessage: "The instance's default theme" })}</SingleSelectOption>
           {model.themes.map((theme) => (
             <SingleSelectOption key={theme.id} value={theme.id} disabled={!theme.available}>
@@ -145,8 +148,8 @@ export default function ThemePicker({ name, value, disabled, error, hint, requir
         </Typography>
       ))}
       {model.update && (
-        <Alert variant="default" closeLabel="" onClose={undefined} action={
-          <Button variant="secondary" size="S" disabled={disabled} onClick={() => write(value ?? null, model.update!.version, model.update!.digest)}>
+        <Alert variant="default" closeLabel="" action={
+          <Button variant="secondary" size="S" disabled={inactive} onClick={() => write(value ?? null, model.update!.version, model.update!.digest)}>
             {formatMessage({ id: 'micelio.themePicker.updateAction', defaultMessage: 'Move to {version}' }, { version: model.update.version })}
           </Button>
         }>

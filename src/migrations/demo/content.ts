@@ -10,7 +10,7 @@ export type DemoLocale = 'en' | 'es'
 type Localized<T> = Record<DemoLocale, T>
 
 /** `DemoLocale` values in the order the seed creates them. */
-export const DEMO_LOCALES: DemoLocale[] = ['en', 'es']
+export const DEMO_LOCALES: [DemoLocale, ...DemoLocale[]] = ['en', 'es']
 
 /** Name and description of the demo site, per locale. */
 export const DEMO_SITE: Localized<{ name: string; description: string }> = {

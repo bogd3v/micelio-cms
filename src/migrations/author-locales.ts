@@ -33,9 +33,10 @@ export async function ensureAuthorLocales(strapi: Core.Strapi): Promise<AuthorLo
     populate: ['avatar'],
     orderBy: { id: 'asc' },
   })) as AuthorRow[]
-  const byDocument = new Map<string, AuthorRow[]>()
+  const byDocument = new Map<string, [AuthorRow, ...AuthorRow[]]>()
   for (const row of rows) {
-    byDocument.set(row.documentId, [...(byDocument.get(row.documentId) ?? []), row])
+    const group = byDocument.get(row.documentId)
+    byDocument.set(row.documentId, group ? [...group, row] : [row])
   }
 
   for (const [documentId, localizations] of byDocument) {

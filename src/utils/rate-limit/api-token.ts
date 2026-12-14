@@ -34,8 +34,8 @@ const MAX_LENGTH = 512
 export function extractBearer(authorization: string | undefined): string | null {
   if (!authorization) return null
   const parts = authorization.split(/\s+/)
-  if (parts.length !== 2 || parts[0].toLowerCase() !== 'bearer') return null
-  return parts[1]
+  if (parts.length !== 2 || String(parts[0]).toLowerCase() !== 'bearer') return null
+  return String(parts[1])
 }
 
 /**
@@ -95,9 +95,8 @@ export function createTokenResolver(strapi: Core.Strapi, now = Date.now): TokenR
   const cacheKey = (token: string) => createHash('sha256').update(token).digest('hex')
 
   const service = (): TokenService =>
-    (strapi.admin as unknown as { services: Record<string, TokenService> }).services[
-      'api-token-content-api'
-    ]
+    (strapi.admin as unknown as { services: Record<'api-token-content-api', TokenService> })
+      .services['api-token-content-api']
 
   const fetchToken = async (token: string, key: string): Promise<TokenInfo | null> => {
     try {

@@ -96,7 +96,10 @@ export function filtersDepth(filters: unknown): number {
  */
 export function sortDepth(sort: unknown): number {
   if (typeof sort === 'string') {
-    return Math.max(0, ...sort.split(',').map((item) => item.split(':')[0].split('.').length))
+    return Math.max(
+      0,
+      ...sort.split(',').map((item) => String(item.split(':')[0]).split('.').length)
+    )
   }
   if (Array.isArray(sort)) return Math.max(0, ...sort.map(sortDepth))
   if (!isObject(sort)) return 0

@@ -72,14 +72,15 @@ export default factories.createCoreService(ARTICLE_UID, ({ strapi }) => ({
    * — contains `query`, newest first, each with the field it matched in and a
    * plain-text snippet around the match.
    */
-  async search({ query, locale, content = false, limit = SEARCH_DEFAULT_LIMIT }: SearchOptions) {
+  async search({ query, content = false, limit = SEARCH_DEFAULT_LIMIT, ...scope }: SearchOptions) {
     const term = query.trim()
     const fields: SearchMatch[] = content ? ['title', 'description', 'content'] : ['title']
     const column = (field: SearchMatch) => (field === 'content' ? 'plainText' : field)
 
     const rows = (await strapi.documents(ARTICLE_UID).findMany({
+      // `locale`, when the caller gave one.
+      ...scope,
       status: 'published',
-      locale,
       fields: ['slug', 'title', 'description', 'plainText', 'publishedAt', 'locale'],
       populate: { category: { fields: ['slug', 'name'] } },
       filters: { $or: fields.map((field) => ({ [column(field)]: { $containsi: term } })) },

@@ -1,5 +1,10 @@
 import type { Core } from '@strapi/strapi'
 
+// An unset optional secret leaves its key out, as Strapi's types require.
+const transferToken = (salt: string | undefined) => (salt === undefined ? {} : { salt })
+const secrets = (encryptionKey: string | undefined) =>
+  encryptionKey === undefined ? {} : { encryptionKey }
+
 // Secrets are required: Strapi refuses to start without them (npm run generate:keys).
 const config = ({ env }: Core.Config.Shared.ConfigParams): Core.Config.Admin => ({
   auth: {
@@ -13,13 +18,9 @@ const config = ({ env }: Core.Config.Shared.ConfigParams): Core.Config.Admin => 
     salt: env('API_TOKEN_SALT') as string,
   },
   transfer: {
-    token: {
-      salt: env('TRANSFER_TOKEN_SALT'),
-    },
+    token: transferToken(env('TRANSFER_TOKEN_SALT')),
   },
-  secrets: {
-    encryptionKey: env('ENCRYPTION_KEY'),
-  },
+  secrets: secrets(env('ENCRYPTION_KEY')),
   flags: {
     // Opt-in: the survey posts the admin's answer to Strapi's servers. Telemetry is off
     // through `strapi.telemetryDisabled` in package.json (docs/operate/configure.md).

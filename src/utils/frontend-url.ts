@@ -44,17 +44,17 @@ export function parseFrontendArticlePath(
 ): { slug: string; locale: string } | null {
   const base = new URL(frontendBaseUrl())
   const template = process.env.FRONTEND_ARTICLE_PATH ?? '/blog/{slug}'
-  const [before, after] = template.split('{slug}')
+  const [before, after = ''] = template.split('{slug}').map(escapeRegExp)
   const basePath = base.pathname.replace(/\/+$/, '')
   const pattern = new RegExp(
-    `^${escapeRegExp(basePath)}(?:/([A-Za-z]{2}(?:-[A-Za-z]{2})?))?${escapeRegExp(before)}([^/]+)${escapeRegExp(after ?? '')}/?$`
+    `^${escapeRegExp(basePath)}(?:/([A-Za-z]{2}(?:-[A-Za-z]{2})?))?${before}([^/]+)${after}/?$`
   )
   const match = pattern.exec(pathname)
   if (!match) return null
 
   let slug: string
   try {
-    slug = decodeURIComponent(match[2])
+    slug = decodeURIComponent(String(match[2]))
   } catch {
     return null
   }
