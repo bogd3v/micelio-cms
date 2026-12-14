@@ -36,7 +36,7 @@ export async function onlyConfirmation(ctx: Context, next: Next): Promise<void> 
  *
  * @throws `ValidationError` ("Invalid token", HTTP 400) when the token is malformed, unknown or already used.
  */
-export async function confirmEmailByPost(ctx: Context): Promise<void> {
+async function confirmEmailByPost(ctx: Context): Promise<void> {
   const body = (ctx.request as unknown as { body?: ConfirmationBody }).body
   const confirmation = body?.confirmation
 
@@ -66,7 +66,7 @@ export async function confirmEmailByPost(ctx: Context): Promise<void> {
  * a 40-character lowercase hex token, or an empty `confirmation=` when the token is
  * missing or malformed, which the frontend reads as an invalid token.
  */
-export async function redirectToConfirmation(ctx: Context): Promise<void> {
+async function redirectToConfirmation(ctx: Context): Promise<void> {
   const settings = (await strapi
     .store({ type: 'plugin', name: 'users-permissions', key: 'advanced' })
     .get()) as { email_confirmation_redirection?: unknown } | null

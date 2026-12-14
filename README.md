@@ -76,7 +76,7 @@ npm run seed:example      # optional sample content
 ## Checks
 
 ```bash
-npm run check             # typecheck, lint, format:check, tests (a real Strapi per suite on an isolated SQLite file), lint:licenses and lint:standard
+npm run check             # typecheck, lint, format:check, test:coverage (a real Strapi per suite on an isolated SQLite file), lint:licenses, lint:standard and lint:unused
 ```
 
 CI runs the same checks plus `npm run build` and `reuse lint` on every pull request to `main`.

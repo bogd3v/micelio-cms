@@ -1,7 +1,7 @@
 /** The registry index and the picker model built from it (micelio ADR 0008 section 4, ADR 0009). */
 
 /** Who stands behind a version. */
-export type ThemeTier = 'official' | 'verified' | 'community'
+type ThemeTier = 'official' | 'verified' | 'community'
 
 /** One version of a theme in the index. */
 export interface ThemeIndexVersion {

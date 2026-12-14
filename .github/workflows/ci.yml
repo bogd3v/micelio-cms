@@ -19,13 +19,15 @@ permissions:
 
 jobs:
   # The required check of the ruleset "Protect main" and the one deploy.yml waits for is
-  # `check / Check`: it passes only when audit, typecheck, lint, format, tests, licences, the
-  # copy of the standard, REUSE and the build did.
+  # `check / Check`: it passes only when audit, typecheck, lint, format, unused exports, tests with
+  # the coverage floor, licences, the copy of the standard, REUSE and the build did.
   check:
     permissions:
       contents: read
-    uses: bogd3v/micelio-engineering/.github/workflows/check.yml@22be8c7399bbb8f5fb98bf244042ebb200c76121 # main
+    uses: bogd3v/micelio-engineering/.github/workflows/check.yml@28af85757e65b8660de131a24fa38aca2da9c1b5 # main
     with:
+      test-script: test:coverage
+      unused: true
       licenses: true
       standard: true
       reuse: true

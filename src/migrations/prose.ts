@@ -20,7 +20,7 @@ interface HeadingFault extends Heading {
 }
 
 /** Where a migrated entry is: enough for an operator to open it in the admin panel. */
-export interface ProseEntry {
+interface ProseEntry {
   documentId: string
   slug: string
   locale: string

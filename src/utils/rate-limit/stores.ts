@@ -17,7 +17,7 @@ import { hmacKey } from './keys'
 import type { RateLimitDecision } from './types'
 
 /** Counters that are not a route group. */
-export type LimiterName =
+type LimiterName =
   | RateLimitGroupName
   | 'token'
   | 'token-lookup'

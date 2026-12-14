@@ -1,0 +1,19 @@
+{
+  "include": ["exports", "types"],
+  "tags": ["-public"],
+  "entry": [
+    "src/index.ts",
+    "src/admin/app.tsx",
+    "src/admin/*.example.{ts,tsx}",
+    "src/api/*/{controllers,routes,services}/*.ts",
+    "src/api/*/content-types/*/lifecycles.ts",
+    "src/extensions/*/strapi-server.ts",
+    "src/middlewares/*.ts",
+    "src/policies/*.ts",
+    "config/**/*.ts",
+    "database/migrations/*.js",
+    "server.js",
+    "scripts/**/*.{js,mjs}",
+    "tests/**/*.test.{ts,js}"
+  ]
+}

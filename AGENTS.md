@@ -70,11 +70,12 @@ npm run strapi <cmd>   # Run Strapi CLI commands
 ## Quality & Test Commands
 
 ```bash
-npm run check          # CI's fast steps in order: typecheck, lint (ESLint, placement, EE), format:check, test, lint:licenses, lint:standard
+npm run check          # CI's fast steps: typecheck, lint (ESLint, placement, EE), format:check, test:coverage, lint:licenses, lint:standard, lint:unused
 npm run typecheck      # Type-check the server, the admin panel and the tests
 npm run lint           # Run ESLint, the placement check and the EE check
 npm run lint:licenses  # Production dependency licences against the AGPL-3.0 allowlist
 npm run lint:standard  # The copy of the engineering standard matches the version pinned above
+npm run lint:unused    # knip: no export or exported type that nothing imports (knip.json)
 npm run lint:fix       # Run ESLint and auto-fix issues
 npm run format         # Format files with Prettier
 npm run format:check   # Check formatting without writing files
@@ -82,7 +83,7 @@ npm run test           # Run Jest (jest --forceExit, parallel workers); `npm tes
 npm run test:watch     # Run Jest in watch mode
 npm run test:postgres  # Serial Jest run for TEST_DATABASE_URL (PostgreSQL); the parallel run exhausts its lock table
 npm run test:handles    # Serial run with --detectOpenHandles, to find leaked handles
-npm run test:coverage  # Run Jest with coverage report
+npm run test:coverage  # Run Jest with the coverage floor of jest.config.js (lines and branches of src/ and config/)
 npm run test:upgrade   # Upgrade check from a released image on PostgreSQL (needs Docker; not in check)
 npm run test:demo-stacks  # Demo stack check (needs Docker or Podman and the image variables; not in check)
 ```

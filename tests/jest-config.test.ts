@@ -11,7 +11,6 @@ function loadConfig(env: Partial<Record<(typeof KEYS)[number], string>>): Record
   Object.assign(process.env, env)
   let config: Record<string, unknown> = {}
   jest.isolateModules(() => {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports -- isolateModules reloads a CommonJS file only through require
     config = require(configPath) as Record<string, unknown>
   })
   return config

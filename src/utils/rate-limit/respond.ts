@@ -18,7 +18,7 @@ function setRejectionHeaders(ctx: Context, decision: RateLimitDecision): void {
 }
 
 /** Rejects through `strapi::errors`, so the body is Strapi's standard 429. */
-export function rejectTooManyRequests(ctx: Context, decision: RateLimitDecision): never {
+function rejectTooManyRequests(ctx: Context, decision: RateLimitDecision): never {
   setRejectionHeaders(ctx, decision)
   throw new errors.RateLimitError()
 }

@@ -3,7 +3,7 @@
  * `modified`: it is published, but the draft was edited after publishing
  * (the admin's "Modified" status).
  */
-export type DraftState = 'never-published' | 'modified'
+type DraftState = 'never-published' | 'modified'
 
 /** One pending draft, per document and locale, from `GET /api/articles/drafts`. */
 export interface DraftSummary {
