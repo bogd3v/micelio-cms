@@ -3,6 +3,7 @@ import { setupStrapi, cleanupStrapi } from './strapi'
 import pageSchema from '../src/api/page/content-types/page/schema'
 import catalogue from '@micelio/strapi-plugin-core/blocks.schema.json'
 import { defaultSiteRelation } from '../src/utils/default-site'
+import { present } from './helpers/elements'
 
 // A page saved from the admin sends the default of every option its section stores, and the
 // installed `@micelio/strapi-plugin-core` refuses an option its catalogue does not expose
@@ -27,8 +28,10 @@ interface CatalogueBlock {
 type Data = Record<string, unknown>
 
 /** The components of the page's `sections` zone. */
-const zone = (pageSchema.attributes as unknown as Record<string, { components: string[] }>).sections
-  .components
+const zone = present(
+  (pageSchema.attributes as unknown as Record<string, { components: string[] }>).sections,
+  'page.sections'
+).components
 
 /** The catalogue's block of each component it lists, keyed by the component's UID. */
 const blocks = new Map<string, CatalogueBlock>(

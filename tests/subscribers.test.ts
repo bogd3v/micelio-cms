@@ -3,6 +3,7 @@ import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { setPublicPermissions } from './helpers/permissions'
 import { revokeSubscriberPermissions } from '../src/migrations/subscriber-permissions'
+import { elementAt } from './helpers/elements'
 
 // The frontend server owns the newsletter flow (front #193): it stores the
 // confirmation and unsubscribe tokens with its API token and later finds the
@@ -61,7 +62,7 @@ describe('Subscribers', () => {
   })
 
   it('confirms and deletes a subscriber', async () => {
-    const [subscriber] = await find({ unsubscribeToken: { $eq: 'unsubscribe-token' } })
+    const subscriber = elementAt(await find({ unsubscribeToken: { $eq: 'unsubscribe-token' } }), 0)
 
     const confirmed = await http()
       .put(`/api/subscribers/${subscriber.documentId}`)

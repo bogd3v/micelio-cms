@@ -17,6 +17,7 @@ import { createRateLimitLogger } from '../src/utils/rate-limit/log'
 import { getRateLimitRuntime } from '../src/utils/rate-limit/runtime'
 import type { SecurityLogHost } from '../src/types/security-events'
 import { hashIdentifier, securityLogSecret } from '../src/utils/security-log'
+import { elementAt } from './helpers/elements'
 
 const SECRET = 'forwarder-secret-0123456789-abcdefghij'
 const COMMENT_PATH = '/api/comments/api::article.article:rate-limit-events'
@@ -102,7 +103,7 @@ describe('Rate limiting: security events', () => {
     expect(second.status).toBe(429)
     const written = lines(warn, 'rate-limit.rejected')
     expect(written).toHaveLength(1)
-    const meta = metaOf(written[0])
+    const meta = metaOf(elementAt(written, 0))
     expect(meta.event).toBe('rate-limit.rejected')
     expect(meta.outcome).toBe('failure')
     expect(meta.reason).toBe('rate-limited')
@@ -142,7 +143,7 @@ describe('Rate limiting: security events', () => {
     expect(res.status).toBe(429)
     const written = lines(warn, 'rate-limit.rejected')
     expect(written).toHaveLength(1)
-    expect(metaOf(written[0]).path).toBe(INBOX)
+    expect(metaOf(elementAt(written, 0)).path).toBe(INBOX)
     expect(JSON.stringify(written[0])).not.toContain(ip)
   })
 
@@ -160,7 +161,7 @@ describe('Rate limiting: security events', () => {
     }
     const written = lines(warn, 'rate-limit.forwarder-secret.invalid')
     expect(written).toHaveLength(1)
-    expect(metaOf(written[0]).reason).toBe('invalid-secret')
+    expect(metaOf(elementAt(written, 0)).reason).toBe('invalid-secret')
     const text = JSON.stringify(warn.mock.calls)
     expect(text).not.toContain(wrong)
     expect(text).not.toContain('192.0.2.77')
@@ -185,7 +186,7 @@ describe('Rate limiting: security events', () => {
     expect([first.status, second.status]).toEqual([429, 429])
     const written = lines(warn, 'rate-limit.rejected')
     expect(written).toHaveLength(1)
-    expect(metaOf(written[0]).client).toBe(
+    expect(metaOf(elementAt(written, 0)).client).toBe(
       hashIdentifier(ipBucket(peer), securityLogSecret(strapi))
     )
     expect(JSON.stringify(written[0])).not.toContain('192.0.2')
@@ -221,7 +222,7 @@ describe('Rate limiting: security events', () => {
     expect(results.slice(2)).toEqual([429, 429, 429])
     const written = lines(warn, 'rate-limit.rejected')
     expect(written).toHaveLength(1)
-    expect(metaOf(written[0]).path).toBe(path)
+    expect(metaOf(elementAt(written, 0)).path).toBe(path)
     expect(JSON.stringify(written[0])).not.toContain('victim')
   })
 
@@ -239,7 +240,7 @@ describe('Rate limiting: security events', () => {
     expect(third.status).toBe(200)
     const written = lines(warn, 'rate-limit.rejected')
     expect(written).toHaveLength(1)
-    expect(metaOf(written[0]).path).toBe('/api/auth/forgot-password')
+    expect(metaOf(elementAt(written, 0)).path).toBe('/api/auth/forgot-password')
     expect(JSON.stringify(written[0])).not.toContain('silent@')
   })
 
@@ -280,11 +281,11 @@ describe('Rate limiting: security events', () => {
       logger.rejected(address(7_000), 'api', '/api/x')
       // The summary comes first, then the new window's first line.
       expect(warn).toHaveBeenCalledTimes(22)
-      expect(warn.mock.calls[20][1]).toMatchObject({
+      expect(elementAt(warn.mock.calls, 20)[1]).toMatchObject({
         event: 'rate-limit.rejected',
         suppressed: 5_980,
       })
-      expect(warn.mock.calls[21][1]).toMatchObject({ reason: 'rate-limited' })
+      expect(elementAt(warn.mock.calls, 21)[1]).toMatchObject({ reason: 'rate-limited' })
     })
 
     it('keeps a noisy group from using the line budget of another', () => {

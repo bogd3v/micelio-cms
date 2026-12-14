@@ -6,6 +6,7 @@ import { getRole } from './helpers/permissions'
 import { restoreRateLimitEnv, setRateLimitEnv } from './helpers/rate-limit-env'
 import { handleEmailConfirmation } from '../src/extensions/users-permissions/email-confirmation'
 import { hashUserTokens } from '../src/migrations/hash-user-tokens'
+import { elementAt } from './helpers/elements'
 
 const USER_UID = 'plugin::users-permissions.user'
 const PASSWORD = 'Sup3r-secret'
@@ -24,7 +25,8 @@ describe('Reader tokens are stored as SHA-256', () => {
   const sent: SentEmail[] = []
   const http = () => request(strapi.server.httpServer)
   const param = (name: string): string => {
-    const link = /href="([^"]+)"/.exec(sent[0].html ?? sent[0].text ?? '')?.[1]
+    const email = elementAt(sent, 0)
+    const link = /href="([^"]+)"/.exec(email.html ?? email.text ?? '')?.[1]
     const value = link ? new URL(link).searchParams.get(name) : null
     if (!value) throw new Error(`The email has no ${name}`)
     return value

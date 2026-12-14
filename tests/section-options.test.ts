@@ -2,6 +2,7 @@ import { describe, it, expect } from '@jest/globals'
 import fs from 'node:fs'
 import path from 'node:path'
 import pageSchema from '../src/api/page/content-types/page/schema'
+import { present } from './helpers/elements'
 
 // `tone` and `align` are names of the options vocabulary of micelio's ADR-0018 section 1. Every
 // block of `page.sections` offers both as enumerations whose default is the vocabulary's, so
@@ -66,8 +67,10 @@ describe('section components offer tone and align', () => {
   })
 
   it('lists every component of the sections dynamic zone of a page', () => {
-    const zone = (pageSchema.attributes as unknown as Record<string, { components: string[] }>)
-      .sections.components
+    const zone = present(
+      (pageSchema.attributes as unknown as Record<string, { components: string[] }>).sections,
+      'page.sections'
+    ).components
     // `shared.rich-text` is allowed next to `section.rich-text` (#445): the zone is no longer all `section.*`.
     // `section.reusable` (#527) is a reference to a reusable block, not a section with options.
     expect([...zone].sort()).toEqual(
@@ -96,13 +99,21 @@ describe('sections with an icon field offer iconStyle', () => {
   })
 
   it('leaves iconStyle off the sections without an icon field', () => {
-    const zone = (pageSchema.attributes as unknown as Record<string, { components: string[] }>)
-      .sections.components
+    const zone = present(
+      (pageSchema.attributes as unknown as Record<string, { components: string[] }>).sections,
+      'page.sections'
+    ).components
     const others = zone.filter((uid) => !WITH_ICON.map((name) => `section.${name}`).includes(uid))
     expect(others).toHaveLength(zone.length - WITH_ICON.length)
     for (const uid of others) {
       const [category, name] = uid.split('.')
-      const file = path.join(process.cwd(), 'src', 'components', category, `${name}.json`)
+      const file = path.join(
+        process.cwd(),
+        'src',
+        'components',
+        present(category, 'category'),
+        `${name}.json`
+      )
       const attrs = JSON.parse(fs.readFileSync(file, 'utf8')).attributes
       expect([uid, 'iconStyle' in attrs]).toEqual([uid, false])
     }
@@ -214,13 +225,19 @@ describe('page sections can share a group, and a page can reference a reusable b
   const catalogue = (
     JSON.parse(
       fs.readFileSync(require.resolve('@micelio/strapi-plugin-core/blocks.schema.json'), 'utf8')
-    ) as { $defs: Record<string, Definition> }
+    ) as { $defs: Record<'hero' | 'reusable', Definition> & Record<string, Definition> }
   ).$defs
   // A nullable property of the catalogue is `anyOf: [<shape>, { type: 'null' }]`.
   const shapeOf = (property: Property): Property => property.anyOf?.[0] ?? property
   const componentAttributes = (uid: string): Record<string, Attribute & StrapiShape> => {
     const [category, name] = uid.split('.')
-    const file = path.join(process.cwd(), 'src', 'components', category, `${name}.json`)
+    const file = path.join(
+      process.cwd(),
+      'src',
+      'components',
+      present(category, 'category'),
+      `${name}.json`
+    )
     return JSON.parse(fs.readFileSync(file, 'utf8')).attributes
   }
   const GROUP = { type: 'component', repeatable: false, component: 'section.group' }
@@ -246,21 +263,22 @@ describe('page sections can share a group, and a page can reference a reusable b
   })
 
   it('stores section.group with a required groupId and a required tone of the catalogue', () => {
-    const group = shapeOf(catalogue.hero.properties.group)
+    const group = shapeOf(present(catalogue.hero.properties.group, 'hero.group'))
+    const tone = present(present(group.properties, 'hero.group properties').tone, 'hero.group tone')
     expect(group['x-strapi']).toMatchObject(GROUP)
     expect(group.required).toEqual(['groupId', 'tone'])
     expect(componentAttributes('section.group')).toEqual({
       groupId: { type: 'string', required: true },
-      tone: { type: 'enumeration', enum: group.properties!.tone.enum, required: true },
+      tone: { type: 'enumeration', enum: tone.enum, required: true },
     })
-    expect(group.properties!.tone.enum).toEqual(['default', 'raised', 'accent'])
+    expect(tone.enum).toEqual(['default', 'raised', 'accent'])
   })
 
   it('stores section.reusable with blockId, its reusableBlock relation and group', () => {
     const { properties } = catalogue.reusable
     expect(catalogue.reusable['x-strapi'].component).toBe('section.reusable')
     expect(Object.keys(properties)).toEqual(['blockId', 'reusableBlock', 'group'])
-    expect(shapeOf(properties.reusableBlock)['x-strapi']).toEqual({
+    expect(shapeOf(present(properties.reusableBlock, 'reusableBlock'))['x-strapi']).toEqual({
       type: 'relation',
       relation: 'oneToOne',
       target: 'plugin::micelio.reusable-block',

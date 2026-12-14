@@ -6,6 +6,7 @@ import { setupStrapi, cleanupStrapi } from './strapi'
 import { waitUntil } from './helpers/wait-until'
 import { createRebuildHook, rebuildHookConfig, REBUILD_EVENT_TYPE } from '../src/utils/rebuild-hook'
 import { defaultSiteRelation } from '../src/utils/default-site'
+import { elementAt } from './helpers/elements'
 
 // Static and landing sites rebuild when published content changes (#75,
 // micelio ADR 0006 section 7). A local server stands in for GitHub's
@@ -18,7 +19,7 @@ const CATEGORY_UID = 'plugin::micelio.category'
 const DEBOUNCE_MS = 300
 
 interface Received {
-  authorization?: string
+  authorization: string | undefined
   body: { event_type: string; client_payload: { changes: { uid: string; event: string }[] } }
 }
 
@@ -98,9 +99,11 @@ describe('Rebuild hook', () => {
     await waitUntil(() => received.length > 0)
     await quiet()
     expect(received).toHaveLength(1)
-    expect(received[0].authorization).toBe('Bearer gh-token')
-    expect(received[0].body.event_type).toBe(REBUILD_EVENT_TYPE)
-    expect(received[0].body.client_payload.changes.map(({ uid, event }) => [uid, event])).toEqual([
+    expect(elementAt(received, 0).authorization).toBe('Bearer gh-token')
+    expect(elementAt(received, 0).body.event_type).toBe(REBUILD_EVENT_TYPE)
+    expect(
+      elementAt(received, 0).body.client_payload.changes.map(({ uid, event }) => [uid, event])
+    ).toEqual([
       [PAGE_UID, 'entry.publish'],
       [ARTICLE_UID, 'entry.publish'],
     ])
@@ -116,12 +119,16 @@ describe('Rebuild hook', () => {
 
     await documents(PAGE_UID).unpublish({ documentId: page.documentId })
     await waitUntil(() => received.length > 0)
-    expect(received[0].body.client_payload.changes[0].event).toBe('entry.unpublish')
+    expect(elementAt(elementAt(received, 0).body.client_payload.changes, 0).event).toBe(
+      'entry.unpublish'
+    )
 
     received.length = 0
     await documents(PAGE_UID).delete({ documentId: page.documentId })
     await waitUntil(() => received.length > 0)
-    expect(received[0].body.client_payload.changes[0].event).toBe('entry.delete')
+    expect(elementAt(elementAt(received, 0).body.client_payload.changes, 0).event).toBe(
+      'entry.delete'
+    )
   })
 
   it('fires when the site settings are saved, which have no drafts', async () => {
@@ -132,7 +139,7 @@ describe('Rebuild hook', () => {
       data: { description: 'Changed' },
     })
     await waitUntil(() => received.length > 0)
-    expect(received[0].body.client_payload.changes[0]).toMatchObject({
+    expect(elementAt(received, 0).body.client_payload.changes[0]).toMatchObject({
       uid: SITE_UID,
       event: 'entry.update',
     })
@@ -149,9 +156,9 @@ describe('Rebuild hook', () => {
     })
 
     await waitUntil(() => received.length > 0)
-    expect(received[0].body.client_payload.changes.map(({ uid, event }) => [uid, event])).toEqual([
-      [SITE_UID, 'entry.update'],
-    ])
+    expect(
+      elementAt(received, 0).body.client_payload.changes.map(({ uid, event }) => [uid, event])
+    ).toEqual([[SITE_UID, 'entry.update']])
   })
 
   it('fires when the About page is saved, which has no drafts', async () => {
@@ -166,7 +173,7 @@ describe('Rebuild hook', () => {
       await documents(ABOUT_UID).create({ locale: 'en', data: { title: 'Created' } })
     }
     await waitUntil(() => received.length > 0)
-    expect(received[0].body.client_payload.changes[0]).toMatchObject({ uid: ABOUT_UID })
+    expect(elementAt(received, 0).body.client_payload.changes[0]).toMatchObject({ uid: ABOUT_UID })
   })
 
   it('fires when a category is created, saved or deleted, which have no drafts', async () => {
@@ -179,7 +186,7 @@ describe('Rebuild hook', () => {
       },
     })
     await waitUntil(() => received.length > 0)
-    expect(received[0].body.client_payload.changes[0]).toMatchObject({
+    expect(elementAt(received, 0).body.client_payload.changes[0]).toMatchObject({
       uid: CATEGORY_UID,
       event: 'entry.create',
     })
@@ -192,7 +199,7 @@ describe('Rebuild hook', () => {
       data: { featured: true },
     })
     await waitUntil(() => received.length > 0)
-    expect(received[0].body.client_payload.changes[0]).toMatchObject({
+    expect(elementAt(received, 0).body.client_payload.changes[0]).toMatchObject({
       uid: CATEGORY_UID,
       event: 'entry.update',
     })
@@ -201,7 +208,7 @@ describe('Rebuild hook', () => {
     received.length = 0
     await documents(CATEGORY_UID).delete({ documentId: category.documentId, locale: 'en' })
     await waitUntil(() => received.length > 0)
-    expect(received[0].body.client_payload.changes[0]).toMatchObject({
+    expect(elementAt(received, 0).body.client_payload.changes[0]).toMatchObject({
       uid: CATEGORY_UID,
       event: 'entry.delete',
     })

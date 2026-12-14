@@ -5,6 +5,7 @@ import { getPublicRole, setPublicPermissions } from './helpers/permissions'
 import { grantPublicTagPermissions } from '../src/migrations/public-tag-permissions'
 import type { ApiDocument } from './helpers/api-types'
 import { defaultSiteRelation } from '../src/utils/default-site'
+import { present } from './helpers/elements'
 
 const ARTICLE_UID = 'api::article.article'
 const TAG_UID = 'plugin::micelio.tag'
@@ -27,11 +28,11 @@ describe('Tags', () => {
 
   async function article(
     slug: string,
-    { tags, publish = true }: { tags?: string[]; publish?: boolean } = {}
+    { publish = true, ...fields }: { tags?: string[]; publish?: boolean } = {}
   ) {
     const draft = await strapi.documents(ARTICLE_UID).create({
       locale: 'es',
-      data: { title: `Tags ${slug}`, slug: `tags-${slug}`, description: 'Resumen.', tags },
+      data: { title: `Tags ${slug}`, slug: `tags-${slug}`, description: 'Resumen.', ...fields },
     })
     if (publish) {
       await strapi.documents(ARTICLE_UID).publish({ documentId: draft.documentId, locale: 'es' })
@@ -97,8 +98,14 @@ describe('Tags', () => {
       (res.body.data as TaggedArticle[]).map((entry) => [entry.documentId, entry])
     )
     expect(Object.keys(byId).sort()).toEqual([articles.vue, articles.both].sort())
-    expect(byId[articles.vue].tags).toEqual([expect.objectContaining({ name: 'Vue', slug: 'vue' })])
-    expect(byId[articles.both].tags.map((tag) => tag.slug).sort()).toEqual(['privacidad', 'vue'])
+    expect(present(byId[articles.vue], 'vue article').tags).toEqual([
+      expect.objectContaining({ name: 'Vue', slug: 'vue' }),
+    ])
+    expect(
+      present(byId[articles.both], 'both article')
+        .tags.map((tag) => tag.slug)
+        .sort()
+    ).toEqual(['privacidad', 'vue'])
   })
 
   it('lists the tags of a locale with only their published articles', async () => {
@@ -115,11 +122,15 @@ describe('Tags', () => {
       (res.body.data as TagWithArticles[]).map((tag) => [tag.slug, tag])
     )
     expect(Object.keys(bySlug).sort()).toEqual(['privacidad', 'vue'])
-    expect(bySlug.vue.name).toBe('Vue')
-    expect(bySlug.vue.articles.map((entry) => entry.documentId).sort()).toEqual(
-      [articles.vue, articles.both].sort()
-    )
-    expect(bySlug.privacidad.articles.map((entry) => entry.documentId)).toEqual([articles.both])
+    expect(present(bySlug.vue, 'vue tag').name).toBe('Vue')
+    expect(
+      present(bySlug.vue, 'vue tag')
+        .articles.map((entry) => entry.documentId)
+        .sort()
+    ).toEqual([articles.vue, articles.both].sort())
+    expect(
+      present(bySlug.privacidad, 'privacidad tag').articles.map((entry) => entry.documentId)
+    ).toEqual([articles.both])
   })
 
   it('keeps the slug in every locale', async () => {

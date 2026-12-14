@@ -10,6 +10,7 @@ import {
   plantSlider,
   retiredGalleryRows,
 } from './helpers/retired-gallery'
+import { elementAt } from './helpers/elements'
 
 // The boot migration of #446, fourth pull request: the `images` of every gallery become `items`,
 // and every `shared.slider` becomes a gallery of variant `slider` in place, drafts and published.
@@ -121,7 +122,7 @@ describe('the gallery boot migration', () => {
 
     expect(await migrateGallerySlider(strapi)).toEqual({ ...NOTHING, galleries: 2 })
 
-    const [section] = await blocksOf(PAGE_UID, 'sections', page)
+    const section = elementAt(await blocksOf(PAGE_UID, 'sections', page), 0)
     expect(section).toMatchObject({ variant: 'masonry', title: 'Kept title' })
     expect(itemsOf(section)).toEqual([
       [url('c'), null, null],
@@ -129,7 +130,7 @@ describe('the gallery boot migration', () => {
       [url('b'), null, null],
     ])
     expect(section.images ?? []).toEqual([])
-    const [shared] = await blocksOf(REUSABLE_BLOCK_UID, 'blocks', reusable.documentId)
+    const shared = elementAt(await blocksOf(REUSABLE_BLOCK_UID, 'blocks', reusable.documentId), 0)
     expect(itemsOf(shared)).toEqual([[url('b'), null, null]])
   })
 
@@ -160,14 +161,14 @@ describe('the gallery boot migration', () => {
         { __component: 'section.gallery', variant: 'slider', blockId: 'block-slider' },
         text('After'),
       ])
-      expect(itemsOf(blocks[1])).toEqual(gallery)
+      expect(itemsOf(elementAt(blocks, 1))).toEqual(gallery)
     }
     const blocks = await blocksOf(ABOUT_UID, 'blocks', about.documentId)
     expect(blocks).toMatchObject([
       { __component: 'section.gallery', variant: 'slider', blockId: 'block-slider' },
       text('After'),
     ])
-    expect(itemsOf(blocks[0])).toEqual(gallery)
+    expect(itemsOf(elementAt(blocks, 0))).toEqual(gallery)
   })
 
   it('does not repeat a file that is in both items and files', async () => {
@@ -182,11 +183,11 @@ describe('the gallery boot migration', () => {
     await migrateGallerySlider(strapi)
 
     for (const status of VERSIONS) {
-      expect(itemsOf((await blocksOf(ARTICLE_UID, 'blocks', mixed, status))[1])).toEqual([
+      expect(itemsOf(elementAt(await blocksOf(ARTICLE_UID, 'blocks', mixed, status), 1))).toEqual([
         [url('a'), 'Captioned', null],
         [url('b'), null, null],
       ])
-      expect(itemsOf((await blocksOf(ARTICLE_UID, 'blocks', legacy, status))[1])).toEqual([
+      expect(itemsOf(elementAt(await blocksOf(ARTICLE_UID, 'blocks', legacy, status), 1))).toEqual([
         [url('c'), null, null],
         [url('a'), null, null],
       ])
@@ -208,7 +209,7 @@ describe('the gallery boot migration', () => {
 
     expect(await migrateGallerySlider(strapi)).toEqual({ ...NOTHING, emptied: 1 })
 
-    const [section] = await blocksOf(PAGE_UID, 'sections', page)
+    const section = elementAt(await blocksOf(PAGE_UID, 'sections', page), 0)
     expect(itemsOf(section)).toEqual([[url('c'), 'Own', credit.author]])
     expect(section.images ?? []).toEqual([])
   })

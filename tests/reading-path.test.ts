@@ -4,6 +4,7 @@ import { setupStrapi, cleanupStrapi } from './strapi'
 import { setPublicPermissions } from './helpers/permissions'
 import { createBogdevCategories } from './helpers/bogdev-categories'
 import type { ApiDocument } from './helpers/api-types'
+import { elementAt, present } from './helpers/elements'
 
 const ARTICLE_UID = 'api::article.article'
 const CATEGORY_UID = 'plugin::micelio.category'
@@ -23,10 +24,10 @@ describe('Reading path (article.pathOrder)', () => {
   async function article(
     title: string,
     category: { documentId: string } | null,
-    { pathOrder, publish = true }: { pathOrder?: number; publish?: boolean } = {}
+    { publish = true, ...fields }: { pathOrder?: number; publish?: boolean } = {}
   ) {
     const draft = await strapi.documents(ARTICLE_UID).create({
-      data: { title, category: category?.documentId, pathOrder },
+      data: { title, category: present(category?.documentId, 'category'), ...fields },
     })
     if (publish) await strapi.documents(ARTICLE_UID).publish({ documentId: draft.documentId })
     return draft
@@ -40,11 +41,8 @@ describe('Reading path (article.pathOrder)', () => {
 
     // BogDev's redesign categories, by slug.
     await createBogdevCategories()
-    const [privacidad, ia] = await Promise.all(
-      (['privacidad', 'ia'] as const).map((key) =>
-        strapi.documents(CATEGORY_UID).findFirst({ filters: { slug: key } })
-      )
-    )
+    const bySlug = (slug: string) => strapi.documents(CATEGORY_UID).findFirst({ filters: { slug } })
+    const [privacidad, ia] = await Promise.all([bySlug('privacidad'), bySlug('ia')])
 
     // Created out of order so the result can't come from insertion order.
     await article('Third step', privacidad, { pathOrder: 3 })
@@ -94,9 +92,10 @@ describe('Reading path (article.pathOrder)', () => {
       await locales.create({ code: 'es', name: 'Spanish (es)' })
     }
 
-    const [first] = await strapi.documents(ARTICLE_UID).findMany({
+    const found = await strapi.documents(ARTICLE_UID).findMany({
       filters: { title: 'First step' },
     })
+    const first = elementAt(found, 0)
     const localized = await strapi.documents(ARTICLE_UID).update({
       documentId: first.documentId,
       locale: 'es',

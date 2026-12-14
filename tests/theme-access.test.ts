@@ -267,7 +267,7 @@ describe('Who may change the theme', () => {
         ['strapi-editor', await signInAs('strapi-editor')],
         ['strapi-author', await signInAs('strapi-author')],
         ['a late role', lateRole],
-      ]) {
+      ] as const) {
         const res = await http()
           .put(await siteEntry())
           .set(as(token))

@@ -1,5 +1,6 @@
 import { describe, it, expect, jest } from '@jest/globals'
 import { usesLocalUploadProvider, warnLocalUploadsInProduction } from '../src/utils/upload-provider'
+import { elementAt } from './helpers/elements'
 
 describe('usesLocalUploadProvider', () => {
   it('is true for the local provider and for no provider', () => {
@@ -27,7 +28,7 @@ describe('warnLocalUploadsInProduction', () => {
     const { strapi, warn } = fakeStrapi({ provider: 'local' })
     warnLocalUploadsInProduction(strapi, { NODE_ENV: 'production' })
     expect(warn).toHaveBeenCalledTimes(1)
-    expect(String(warn.mock.calls[0][0])).toContain('admin origin')
+    expect(String(elementAt(warn.mock.calls, 0)[0])).toContain('admin origin')
   })
 
   it('is silent with the S3-compatible provider', () => {

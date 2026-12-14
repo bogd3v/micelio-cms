@@ -6,6 +6,7 @@ import { migrateSliderItems } from '../src/migrations/slider-items'
 import { plantSlider } from './helpers/retired-gallery'
 import { defaultSiteRelation } from '../src/utils/default-site'
 import type { Modules } from '@strapi/strapi'
+import { elementAt } from './helpers/elements'
 
 const ARTICLE_UID = 'api::article.article'
 const ABOUT_UID = 'api::about.about'
@@ -63,12 +64,16 @@ const PLACEHOLDER = { __component: 'shared.rich-text' as const, body: 'placehold
 
 describe('Image captions and credits', () => {
   const create = (data: ArticleInput) => strapi.documents(ARTICLE_UID).create({ data })
-  let images: { id: number }[]
+  let images: [{ id: number }, { id: number }, { id: number }]
 
   beforeAll(async () => {
     await setupStrapi()
     await setPublicPermissions('article', ['find', 'findOne'])
-    images = await Promise.all(['sumapaz.png', 'frailejon.png', 'laguna.png'].map(createImage))
+    images = await Promise.all([
+      createImage('sumapaz.png'),
+      createImage('frailejon.png'),
+      createImage('laguna.png'),
+    ])
   })
 
   afterAll(async () => {
@@ -119,7 +124,7 @@ describe('Image captions and credits', () => {
       })
       .expect(200)
 
-    const [article] = res.body.data as ApiArticle[]
+    const article = elementAt(res.body.data as ApiArticle[], 0)
     expect(article.cover.url).toBe('/uploads/sumapaz.png')
     expect(article.coverCredit).toMatchObject(ccBySa)
 
@@ -133,8 +138,8 @@ describe('Image captions and credits', () => {
       '/uploads/laguna.png',
     ])
     expect(slider.items.map((item) => item.caption)).toEqual(['Frailejón', 'Laguna'])
-    expect(slider.items[0].credit).toMatchObject(ownWork)
-    expect(slider.items[1].credit).toMatchObject(ccBySa)
+    expect(elementAt(slider.items, 0).credit).toMatchObject(ownWork)
+    expect(elementAt(slider.items, 1).credit).toMatchObject(ccBySa)
   })
 
   it('rejects an attribution license without author or source link', async () => {
@@ -258,7 +263,7 @@ describe('Image captions and credits', () => {
         },
       },
     })
-    const [slider] = (found?.blocks ?? []) as unknown as ApiSlider[]
+    const slider = elementAt((found?.blocks ?? []) as unknown as ApiSlider[], 0)
     const expected = ['/uploads/laguna.png', '/uploads/sumapaz.png', '/uploads/frailejon.png']
     expect(slider.items.map((item) => item.file.url)).toEqual(expected)
     expect(slider.items.map((item) => item.caption ?? null)).toEqual([null, null, null])
@@ -284,7 +289,7 @@ describe('Image captions and credits', () => {
         blocks: { on: { 'shared.slider': { populate: { items: { populate: ['file'] } } } } },
       },
     })
-    const [slider] = (found?.blocks ?? []) as unknown as ApiSlider[]
+    const slider = elementAt((found?.blocks ?? []) as unknown as ApiSlider[], 0)
     expect(slider.items.map((item) => item.file.url)).toEqual(['/uploads/laguna.png'])
   })
 

@@ -8,6 +8,7 @@ import { setupStrapi, cleanupStrapi } from './strapi'
 import { setPublicPermissions } from './helpers/permissions'
 import { revokePagePermissions } from '../src/migrations/page-permissions'
 import { defaultSiteRelation } from '../src/utils/default-site'
+import { elementAt } from './helpers/elements'
 
 // Pages built from the section catalog (#75, micelio ADR 0005 section 11).
 
@@ -291,7 +292,7 @@ describe('Pages', () => {
         })
         .set(bearer(key))
       expect(res.status).toBe(200)
-      const [page] = res.body.data as Data[]
+      const page = elementAt(res.body.data as Data[], 0)
       expect(page.sections).toEqual([
         expect.objectContaining({
           __component: 'section.hero',

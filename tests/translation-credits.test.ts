@@ -4,6 +4,7 @@ import { setupStrapi, cleanupStrapi } from './strapi'
 import { setPublicPermissions } from './helpers/permissions'
 import { ARTICLE_POPULATE, FEED_POPULATE, POST_CARD_POPULATE } from './helpers/frontend-queries'
 import type { Modules } from '@strapi/strapi'
+import { elementAt } from './helpers/elements'
 
 // `translationCredits` of an article (ADR-0025 of micelio): who translated each
 // locale, as fediverse actor URLs. Strapi applies `required`, `regex` and `max` when a
@@ -54,7 +55,7 @@ describe('Translation credits (article.translationCredits)', () => {
       .get('/api/articles')
       .query({ filters: { slug: { $eq: slug } }, locale, populate: { translationCredits: true } })
       .expect(200)
-    const [article] = res.body.data as ApiArticle[]
+    const article = elementAt(res.body.data as ApiArticle[], 0)
     return (article.translationCredits ?? []).map((credit) => credit.actorUrl)
   }
 
@@ -176,7 +177,7 @@ describe('Translation credits (article.translationCredits)', () => {
       .get('/api/articles')
       .query({ filters: { slug: { $eq: 'no-credits' } }, locale: 'en' })
       .expect(200)
-    const [article] = res.body.data as ApiArticle[]
+    const article = elementAt(res.body.data as ApiArticle[], 0)
     expect(article.title).toBe('No credits')
     expect(article).not.toHaveProperty('translationCredits')
     expect(await publicCredits('sin-creditos', 'es')).toEqual([])

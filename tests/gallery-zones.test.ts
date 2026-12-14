@@ -4,6 +4,7 @@ import { setupStrapi, cleanupStrapi } from './strapi'
 import { defaultSiteRelation } from '../src/utils/default-site'
 import { plantImages, plantSlider } from './helpers/retired-gallery'
 import { ABOUT_POPULATE, ARTICLE_POPULATE, PAGE_POPULATE } from './helpers/frontend-queries'
+import { elementAt, present } from './helpers/elements'
 
 // `section.gallery` takes `items` (`shared.slide`: a file with its caption and credit) and is
 // allowed in the `blocks` of an article and of the About page as well as in the `sections` of a
@@ -75,7 +76,7 @@ const GALLERY_READ = {
 }
 
 describe('section.gallery with items, in articles, the About page and pages', () => {
-  let images: number[]
+  let images: [number, number, number]
   const http = () => request(strapi.server.httpServer)
   const get = async (path: string, query: Data) =>
     http().get(path).set('Authorization', `Bearer ${BUILD_KEY}`).query(query).expect(200)
@@ -83,7 +84,11 @@ describe('section.gallery with items, in articles, the About page and pages', ()
   beforeAll(async () => {
     process.env.BUILD_API_TOKEN = BUILD_KEY
     await setupStrapi()
-    images = await Promise.all(['quebrada.png', 'paramo.png', 'humedal.png'].map(createImage))
+    images = await Promise.all([
+      createImage('quebrada.png'),
+      createImage('paramo.png'),
+      createImage('humedal.png'),
+    ])
   })
 
   afterAll(async () => {
@@ -112,20 +117,20 @@ describe('section.gallery with items, in articles, the About page and pages', ()
       populate: { blocks: GALLERY_READ },
     })
 
-    const [inArticle] = storedArticle?.blocks ?? []
+    const inArticle = elementAt(storedArticle?.blocks ?? [], 0)
     expect(inArticle.__component).toBe('section.gallery')
     expect(inArticle.items?.map((item) => [item.file.url, item.caption])).toEqual([
       ['/uploads/paramo.png', 'Pie 1'],
       ['/uploads/humedal.png', 'Pie 2'],
     ])
-    expect(inArticle.items?.[0].credit).toMatchObject(ownWork)
+    expect(elementAt(present(inArticle.items, 'items'), 0).credit).toMatchObject(ownWork)
 
-    const [inAbout] = storedAbout?.blocks ?? []
+    const inAbout = elementAt(storedAbout?.blocks ?? [], 0)
     expect(inAbout.__component).toBe('section.gallery')
     expect(inAbout.items?.map((item) => [item.file.url, item.caption])).toEqual([
       ['/uploads/humedal.png', 'Pie 1'],
     ])
-    expect(inAbout.items?.[0].credit).toMatchObject(ownWork)
+    expect(elementAt(present(inAbout.items, 'items'), 0).credit).toMatchObject(ownWork)
   })
 
   it("the populates of micelio main still answer a gallery's images and a slider", async () => {
@@ -148,7 +153,7 @@ describe('section.gallery with items, in articles, the About page and pages', ()
     for (const [uid, documentId] of [
       [ARTICLE_UID, article.documentId],
       [ABOUT_UID, about?.documentId ?? ''],
-    ]) {
+    ] as const) {
       await plantSlider(uid, documentId, 0, slider)
       await plantImages(uid, 'blocks', documentId, 1, [images[0]])
     }
@@ -172,11 +177,15 @@ describe('section.gallery with items, in articles, the About page and pages', ()
     const zones = [articles.body.data[0].blocks, aboutPage.body.data.blocks] as ApiBlock[][]
     for (const blocks of zones) {
       expect(blocks.map((block) => block.__component)).toEqual(['shared.slider', 'section.gallery'])
-      expect(blocks[0].items?.map((item) => [item.file.url, item.caption])).toEqual([
+      expect(elementAt(blocks, 0).items?.map((item) => [item.file.url, item.caption])).toEqual([
         ['/uploads/paramo.png', 'Frailejón'],
       ])
-      expect(blocks[1].images?.map((file) => file.url)).toEqual(['/uploads/quebrada.png'])
-      expect(blocks[1].items?.map((item) => item.file.url)).toEqual(['/uploads/humedal.png'])
+      expect(elementAt(blocks, 1).images?.map((file) => file.url)).toEqual([
+        '/uploads/quebrada.png',
+      ])
+      expect(elementAt(blocks, 1).items?.map((item) => item.file.url)).toEqual([
+        '/uploads/humedal.png',
+      ])
     }
 
     const pages = await get('/api/pages', {
@@ -184,7 +193,7 @@ describe('section.gallery with items, in articles, the About page and pages', ()
       locale: 'en',
       populate: PAGE_POPULATE,
     })
-    const [section] = pages.body.data[0].sections as ApiBlock[]
+    const section = elementAt(pages.body.data[0].sections as ApiBlock[], 0)
     expect(section.__component).toBe('section.gallery')
     expect(section.images?.map((file) => file.url)).toEqual([
       '/uploads/quebrada.png',

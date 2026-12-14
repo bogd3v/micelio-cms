@@ -5,6 +5,7 @@ import { setPublicPermissions } from './helpers/permissions'
 import { blocksToPlainText } from '../src/api/article/utils/plain-text'
 import type { Modules } from '@strapi/strapi'
 import type { ApiDocument } from './helpers/api-types'
+import { elementAt } from './helpers/elements'
 
 const ARTICLE_UID = 'api::article.article'
 
@@ -33,7 +34,10 @@ describe('Playground block', () => {
       .get('/api/articles')
       .query({ filters: { slug: { $eq: slug } }, populate })
       .expect(200)
-    const [article] = res.body.data as (ApiDocument & { blocks: { __component: string }[] })[]
+    const article = elementAt(
+      res.body.data as (ApiDocument & { blocks: { __component: string }[] })[],
+      0
+    )
     return article.blocks
   }
 

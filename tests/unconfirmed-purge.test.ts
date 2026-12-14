@@ -7,6 +7,7 @@ import {
   purgeUnconfirmed,
   scheduleUnconfirmedPurge,
 } from '../src/utils/unconfirmed-purge'
+import { elementAt } from './helpers/elements'
 
 const USER_UID = 'plugin::users-permissions.user'
 const SUBSCRIBER_UID = 'api::subscriber.subscriber'
@@ -258,7 +259,10 @@ describe('scheduleUnconfirmedPurge', () => {
     const { strapi, add } = stub(true)
     scheduleUnconfirmedPurge(strapi, 30)
     expect(add).toHaveBeenCalledTimes(1)
-    const tasks = add.mock.calls[0][0] as Record<string, { options: { rule: string } }>
+    const tasks = elementAt(add.mock.calls, 0)[0] as Record<
+      'unconfirmedPurge',
+      { options: { rule: string } }
+    >
     expect(Object.keys(tasks)).toEqual(['unconfirmedPurge'])
     expect(tasks.unconfirmedPurge.options.rule).toBe('17 3 * * *')
   })
