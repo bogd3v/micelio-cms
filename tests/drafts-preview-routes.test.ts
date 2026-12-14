@@ -3,6 +3,7 @@ import request from 'supertest'
 import { SITE_UID } from '@micelio/strapi-plugin-core/strapi-server'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { defaultSiteRelation } from '../src/utils/default-site'
+import { elementAt } from './helpers/elements'
 
 // Issue #385: the core's two grant-checked preview routes read drafts inside a content API request
 // authenticated by the frontend's API token. `restrictDraftsToEditors` lets exactly those two
@@ -280,7 +281,7 @@ describe('The preview routes read drafts within their grant', () => {
       const res = await http().get(path).set(frontend)
       expect(res.status).toBe(403)
       expect(refusals()).toHaveLength(1)
-      expect(refusals()[0].meta).toMatchObject({ reason: 'draft-requested' })
+      expect(elementAt(refusals(), 0).meta).toMatchObject({ reason: 'draft-requested' })
     })
 
     it('does not open another route to a request that carries a valid grant', async () => {
@@ -348,7 +349,7 @@ describe('The preview routes read drafts within their grant', () => {
       )
       expect(reads).toBe(0)
       expect(refusals()).toHaveLength(1)
-      expect(refusals()[0].meta).toMatchObject({ reason: 'draft-requested' })
+      expect(elementAt(refusals(), 0).meta).toMatchObject({ reason: 'draft-requested' })
     })
   })
 })

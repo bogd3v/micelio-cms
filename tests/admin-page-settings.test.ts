@@ -3,6 +3,7 @@ import request from 'supertest'
 import { SITE_UID, withPageSettings } from '@micelio/strapi-plugin-core/strapi-server'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { grantEditorsPageSettings } from '../src/migrations/admin-page-settings'
+import { elementAt, present } from './helpers/elements'
 
 // The admin roles Editor and Author save the page settings of `withPageSettings` on an instance
 // that upgrades (#517, follow-up of #414): Strapi lists in a role only the fields that exist when
@@ -41,7 +42,7 @@ const settingsAttributes = new Set(
     } as unknown as Parameters<typeof withPageSettings>[0]).attributes
   )
 )
-const isSettingsField = (field: string) => settingsAttributes.has(field.split('.')[0])
+const isSettingsField = (field: string) => settingsAttributes.has(elementAt(field.split('.'), 0))
 
 describe('Admin roles and the page settings', () => {
   const permissions = () => strapi.db.query('admin::permission')
@@ -240,8 +241,13 @@ describe('Admin roles and the page settings', () => {
     it('leaves a permission an admin narrowed or emptied as it is', async () => {
       const editor = await pagePermissions('strapi-editor')
       const byAction = (name: string) =>
-        editor.find((permission) => permission.action === `${ACTION_PREFIX}${name}`) as Permission
-      const [create, read, update] = ['create', 'read', 'update'].map(byAction)
+        present(
+          editor.find((permission) => permission.action === `${ACTION_PREFIX}${name}`),
+          `the editor's ${name} permission`
+        )
+      const create = byAction('create')
+      const read = byAction('read')
+      const update = byAction('update')
       const fields = update.properties?.fields ?? []
       await permissions().update({
         where: { id: update.id },

@@ -11,6 +11,7 @@ import {
 import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { getRole } from './helpers/permissions'
+import { elementAt } from './helpers/elements'
 
 const PASSWORD = 'Sup3r-secret'
 
@@ -165,7 +166,7 @@ describe('Authentication security events (ASVS V16.3.1)', () => {
       .expect(400)
 
     expect(res.body.error.message).toBe('Your account has been blocked by an administrator')
-    expect(securityLines()[0].meta).toMatchObject({
+    expect(elementAt(securityLines(), 0).meta).toMatchObject({
       event: 'auth.login.failure',
       reason: 'blocked-account',
     })
@@ -177,12 +178,12 @@ describe('Authentication security events (ASVS V16.3.1)', () => {
       .post('/api/auth/local/register')
       .send({ username: 'flow', email: 'flow@example.com', password: PASSWORD })
       .expect(200)
-    expect(securityLines()[0].meta).toMatchObject({
+    expect(elementAt(securityLines(), 0).meta).toMatchObject({
       event: 'auth.register',
       actor: String(registered.body.user.id),
     })
 
-    const token = linkIn(sent[0]).searchParams.get('confirmation')
+    const token = linkIn(elementAt(sent, 0)).searchParams.get('confirmation')
     lines = []
     const unconfirmed = await http()
       .post('/api/auth/local')
@@ -190,7 +191,7 @@ describe('Authentication security events (ASVS V16.3.1)', () => {
       .expect(400)
     expect(unconfirmed.body.error.message).toBe('Your account email is not confirmed')
     expect(securityLines()).toHaveLength(1)
-    expect(securityLines()[0].meta).toMatchObject({
+    expect(elementAt(securityLines(), 0).meta).toMatchObject({
       event: 'auth.login.failure',
       reason: 'unconfirmed-account',
     })
@@ -235,7 +236,7 @@ describe('Authentication security events (ASVS V16.3.1)', () => {
     for (const line of securityLines()) expect(line.meta).not.toHaveProperty('actor')
 
     lines = []
-    const code = linkIn(sent[0]).searchParams.get('code')
+    const code = linkIn(elementAt(sent, 0)).searchParams.get('code')
     const next = 'An0ther-secret'
     const reset = await http()
       .post('/api/auth/reset-password')
@@ -243,7 +244,7 @@ describe('Authentication security events (ASVS V16.3.1)', () => {
       .expect(200)
     expect(reset.body.jwt).toEqual(expect.any(String))
     expect(securityLines()).toHaveLength(1)
-    expect(securityLines()[0].meta).toMatchObject({
+    expect(elementAt(securityLines(), 0).meta).toMatchObject({
       event: 'auth.password-reset.completed',
       actor: String(registered.body.user.id),
     })
@@ -253,7 +254,7 @@ describe('Authentication security events (ASVS V16.3.1)', () => {
     await createUser('reset-fail')
     sent.length = 0
     await http().post('/api/auth/forgot-password').send({ email: 'reset-fail@example.com' })
-    const code = linkIn(sent[0]).searchParams.get('code')
+    const code = linkIn(elementAt(sent, 0)).searchParams.get('code')
     lines = []
 
     const wrongCode = await http()
@@ -277,8 +278,10 @@ describe('Authentication security events (ASVS V16.3.1)', () => {
       .send({ code, password: 'password', passwordConfirmation: 'password' })
       .expect(400)
     expect(securityLines()).toHaveLength(1)
-    expect(securityLines()[0].meta).toMatchObject({ event: 'auth.password-reset.failure' })
-    expect(securityLines()[0].meta).not.toHaveProperty('reason')
+    expect(elementAt(securityLines(), 0).meta).toMatchObject({
+      event: 'auth.password-reset.failure',
+    })
+    expect(elementAt(securityLines(), 0).meta).not.toHaveProperty('reason')
   })
 
   it('logs every refused registration the same way, whatever the cause', async () => {
@@ -301,7 +304,7 @@ describe('Authentication security events (ASVS V16.3.1)', () => {
           client: expect.stringMatching(/^[0-9a-f]{16}$/),
         },
       })
-      expect(Object.keys(securityLines()[0].meta).sort()).toEqual(
+      expect(Object.keys(elementAt(securityLines(), 0).meta).sort()).toEqual(
         ['client', 'event', 'outcome', 'path'].sort()
       )
     }
@@ -320,7 +323,7 @@ describe('Authentication security events (ASVS V16.3.1)', () => {
       // Only the refresh mode answers with a refresh token.
       expect(res.body.refreshToken).toEqual(expect.any(String))
       expect(securityLines()).toHaveLength(1)
-      expect(securityLines()[0].meta).toMatchObject({
+      expect(elementAt(securityLines(), 0).meta).toMatchObject({
         event: 'auth.login.success',
         actor: String(user.id),
       })

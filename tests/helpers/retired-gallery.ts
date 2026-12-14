@@ -4,6 +4,8 @@
 // and the rows of each version (draft and published) are written directly, which is the shape the
 // boot migration reads.
 
+import { elementAt } from './elements'
+
 const SLIDER_UID = 'shared.slider'
 const GALLERY_UID = 'section.gallery'
 const SLIDE_UID = 'shared.slide'
@@ -44,7 +46,7 @@ function zoneTable(uid: string, zone: string): ZoneTable {
     entity: joinTable.joinColumn.name,
     component: joinTable.morphColumn.idColumn.name,
     type: joinTable.morphColumn.typeColumn.name,
-    order: Object.keys(joinTable.orderBy)[0],
+    order: elementAt(Object.keys(joinTable.orderBy), 0),
   }
 }
 

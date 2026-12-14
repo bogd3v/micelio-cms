@@ -3,6 +3,8 @@
 // `shared.rich-text` placeholder and the zone's link of each version (draft and published) is
 // pointed at a new `section.rich-text` row, which is the shape the boot migration reads.
 
+import { elementAt } from './elements'
+
 const PAGE_UID = 'api::page.page'
 const RETIRED_UID = 'section.rich-text'
 const PROSE_UID = 'shared.rich-text'
@@ -38,7 +40,7 @@ function sectionsTable(): {
     entity: joinTable.joinColumn.name,
     component: joinTable.morphColumn.idColumn.name,
     type: joinTable.morphColumn.typeColumn.name,
-    order: Object.keys(joinTable.orderBy)[0],
+    order: elementAt(Object.keys(joinTable.orderBy), 0),
   }
 }
 
@@ -91,9 +93,9 @@ export async function plantRetiredRichText(
 /** How many links of `page.sections` point at a `section.rich-text`. */
 export async function retiredLinkCount(): Promise<number> {
   const table = sectionsTable()
-  const [row] = (await strapi.db
+  const rows = (await strapi.db
     .connection(table.name)
     .where({ [table.type]: RETIRED_UID })
     .count({ count: '*' })) as { count: number | string }[]
-  return Number(row.count)
+  return Number(elementAt(rows, 0).count)
 }

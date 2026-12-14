@@ -11,6 +11,7 @@ import {
 import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { getRole } from './helpers/permissions'
+import { elementAt } from './helpers/elements'
 
 const PASSWORD = 'Sup3r-secret'
 const ADMIN_PASSWORD = 'Password123!'
@@ -34,7 +35,7 @@ describe('Re-authentication, admin and token events (ASVS V16.3.1)', () => {
   const events = () => securityLines().map((l) => l.meta.event)
   const only = () => {
     expect(securityLines()).toHaveLength(1)
-    return securityLines()[0]
+    return elementAt(securityLines(), 0)
   }
   const bearer = (token: string) => ({ Authorization: `Bearer ${token}` })
   const jwtFor = (user: { id: number }) =>
@@ -71,11 +72,12 @@ describe('Re-authentication, admin and token events (ASVS V16.3.1)', () => {
       .post('/admin/login')
       .send({ email: `${name}@example.com`, password: ADMIN_PASSWORD })
       .expect(200)
-    const cookie = String(
+    const setCookie = String(
       ([] as string[])
         .concat(res.headers['set-cookie'] ?? [])
         .find((c) => c.startsWith('strapi_admin_refresh=')) ?? ''
-    ).split(';')[0]
+    )
+    const cookie = elementAt(setCookie.split(';'), 0)
     lines = []
     return { token: res.body.data.token as string, cookie }
   }

@@ -5,6 +5,7 @@ import { getPublicRole, getRole } from './helpers/permissions'
 import type { ApiComment } from './helpers/api-types'
 import { AUTHOR_FILTER_KEYS } from '../src/constants/comments'
 import { findBlockedFilterKey, stripPrivateCommentFields } from '../src/utils/comment-author'
+import { elementAt } from './helpers/elements'
 
 const ARTICLE_UID = 'api::article.article'
 const COMMENT_UID = 'plugin::comments.comment'
@@ -120,7 +121,7 @@ describe('stripPrivateCommentFields', () => {
       ],
     })
     // The input is not changed.
-    expect(input.data[0].author.email).toBe('a@example.test')
+    expect(elementAt(input.data, 0).author.email).toBe('a@example.test')
   })
 
   it('leaves values without an author alone', () => {

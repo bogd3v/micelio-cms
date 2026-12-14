@@ -101,25 +101,23 @@ describe('Article drafts are only for editors', () => {
   }
   const asEditor = () => ({ Authorization: `Bearer ${jwts.editor}` })
 
-  describe.each(Object.keys(forbidden))('%s', (caller) => {
+  describe.each(Object.entries(forbidden))('%s', (_caller, headers) => {
     it('gets 403 listing articles with status=draft', async () => {
-      const res = await http().get('/api/articles?status=draft').set(forbidden[caller]())
+      const res = await http().get('/api/articles?status=draft').set(headers())
       expect(res.status).toBe(403)
       expect(res.body.data).toBeNull()
     })
 
     it('gets 403 reading one article with status=draft', async () => {
       for (const { documentId } of [edited, neverPublished]) {
-        const res = await http()
-          .get(`/api/articles/${documentId}?status=draft`)
-          .set(forbidden[caller]())
+        const res = await http().get(`/api/articles/${documentId}?status=draft`).set(headers())
         expect(res.status).toBe(403)
       }
     })
 
     it('still reads published articles', async () => {
       for (const query of ['', '?status=published']) {
-        const res = await http().get(`/api/articles${query}`).set(forbidden[caller]())
+        const res = await http().get(`/api/articles${query}`).set(headers())
         expect(res.status).toBe(200)
         expect(titles(res)).toEqual(['Published title'])
       }

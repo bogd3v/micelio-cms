@@ -4,6 +4,7 @@ import request from 'supertest'
 import type { Modules } from '@strapi/strapi'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { setPublicPermissions } from './helpers/permissions'
+import { elementAt } from './helpers/elements'
 
 const ABOUT = 'api::about.about'
 
@@ -173,7 +174,7 @@ describe('About field card', () => {
         })) as unknown as {
           blocks: { topics: { category: string }[] }[]
         }
-        expect(saved.blocks[0].topics[0].category).toBe(category)
+        expect(elementAt(elementAt(saved.blocks, 0).topics, 0).category).toBe(category)
       }
     )
 

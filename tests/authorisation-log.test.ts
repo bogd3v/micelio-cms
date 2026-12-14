@@ -4,6 +4,7 @@ import { logAccessRefusal, isRefusalLogged } from '../src/utils/access-log'
 import { SECURITY_EVENTS } from '../src/constants/security-events'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { setRolePermissions } from './helpers/permissions'
+import { elementAt } from './helpers/elements'
 
 // Issue #180, ASVS V16.3.2: a refused authorisation is logged as a security
 // event, without the query string, email, token or raw address, and the
@@ -66,7 +67,7 @@ describe('Authorisation refusals are logged', () => {
     expect(res.body.error.name).toBe('ForbiddenError')
 
     expect(security()).toHaveLength(1)
-    const [line] = security()
+    const line = elementAt(security(), 0)
     expect(line.message).toBe('security: access.draft.refused')
     expect(line.meta).toMatchObject({
       event: 'access.draft.refused',
@@ -84,8 +85,8 @@ describe('Authorisation refusals are logged', () => {
       .set('Authorization', `Bearer ${readerJwt}`)
     expect(res.status).toBe(403)
     expect(security()).toHaveLength(1)
-    expect(security()[0].meta.actor).toBe(String(readerId))
-    expectClean(security()[0], ['reader@example.com', readerJwt])
+    expect(elementAt(security(), 0).meta.actor).toBe(String(readerId))
+    expectClean(elementAt(security(), 0), ['reader@example.com', readerJwt])
   })
 
   it('writes access.editor.refused when the is-editor policy refuses, once', async () => {
@@ -106,7 +107,7 @@ describe('Authorisation refusals are logged', () => {
     expect(res.body.error.name).toBe('PolicyError')
 
     expect(security()).toHaveLength(1)
-    const [line] = security()
+    const line = elementAt(security(), 0)
     expect(line.message).toBe('security: access.editor.refused')
     expect(line.meta).toMatchObject({
       path: '/api/articles/drafts',
@@ -120,10 +121,10 @@ describe('Authorisation refusals are logged', () => {
     const res = await http().get('/api/users?populate=role')
     expect(res.status).toBe(403)
     expect(security()).toHaveLength(1)
-    expect(security()[0].message).toBe('security: access.forbidden')
-    expect(security()[0].meta).toMatchObject({ path: '/api/users' })
-    expect(security()[0].meta).not.toHaveProperty('reason')
-    expectClean(security()[0], ['populate'])
+    expect(elementAt(security(), 0).message).toBe('security: access.forbidden')
+    expect(elementAt(security(), 0).meta).toMatchObject({ path: '/api/users' })
+    expect(elementAt(security(), 0).meta).not.toHaveProperty('reason')
+    expectClean(elementAt(security(), 0), ['populate'])
   })
 
   it('writes nothing for a request that is allowed', async () => {
@@ -141,10 +142,10 @@ describe('Authorisation refusals are logged', () => {
       .set('Authorization', `Bearer ${token.accessKey}`)
     expect(res.status).toBe(403)
     expect(security()).toHaveLength(1)
-    expect(security()[0].message).toBe('security: access.editor.refused')
-    expect(security()[0].meta).toMatchObject({ reason: 'not-editor' })
-    expect(security()[0].meta.actor).toBeUndefined()
-    expectClean(security()[0], [token.accessKey])
+    expect(elementAt(security(), 0).message).toBe('security: access.editor.refused')
+    expect(elementAt(security(), 0).meta).toMatchObject({ reason: 'not-editor' })
+    expect(elementAt(security(), 0).meta.actor).toBeUndefined()
+    expectClean(elementAt(security(), 0), [token.accessKey])
   })
 
   it('writes access.forbidden for a 403 on an admin route, once', async () => {
@@ -168,9 +169,9 @@ describe('Authorisation refusals are logged', () => {
     const res = await http().get('/admin/users?email=x').set('Authorization', `Bearer ${jwt}`)
     expect(res.status).toBe(403)
     expect(security()).toHaveLength(1)
-    expect(security()[0].message).toBe('security: access.forbidden')
-    expect(security()[0].meta).toMatchObject({ path: '/admin/users' })
-    expectClean(security()[0], ['author@example.com', jwt, 'email=x'])
+    expect(elementAt(security(), 0).message).toBe('security: access.forbidden')
+    expect(elementAt(security(), 0).meta).toMatchObject({ path: '/admin/users' })
+    expectClean(elementAt(security(), 0), ['author@example.com', jwt, 'email=x'])
   })
 
   it('keeps answering 403 when the logger throws', async () => {

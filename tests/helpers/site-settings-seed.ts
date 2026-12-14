@@ -1,6 +1,7 @@
 import { SITE_UID } from '@micelio/strapi-plugin-core/strapi-server'
 import { createImage } from './response-fields-seed-base'
 import { defaultSiteRelation } from '../../src/utils/default-site'
+import { elementAt } from './elements'
 
 /** The single type with the site's identity, as `src/api/site-setting` declares it. */
 export const SITE_SETTING_UID = 'api::site-setting.site-setting'
@@ -48,7 +49,7 @@ export async function resetDefaultSite(): Promise<void> {
     await strapi.db.query(SITE_UID).delete({ where: { id: row.id } })
   }
   await sites.update({
-    documentId: rows[0].documentId,
+    documentId: elementAt(rows, 0).documentId,
     locale,
     data: {
       name: 'Micelio',

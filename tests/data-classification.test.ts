@@ -4,6 +4,7 @@ import { describe, it, expect, beforeAll, afterAll } from '@jest/globals'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { listedKeys } from './helpers/response-fields'
 import { DATA_CLASSIFICATION, STRAPI_SYSTEM_ATTRIBUTES } from '../src/constants/data-classification'
+import { elementAt } from './helpers/elements'
 
 // ASVS V14.2.4: the classification of `docs/security/data.md` is checked
 // against the schemas Strapi loads, not against what someone remembers.
@@ -90,7 +91,8 @@ describe('Data classification (docs/security/data.md)', () => {
       const cells = line.split(/(?<!\\)\|/)
       if (!line.startsWith('|') || cells.length < 5) continue
       let current: string | null = null
-      for (const [, span] of cells[3].matchAll(/`([^`]+)`/g)) {
+      for (const match of elementAt(cells, 3).matchAll(/`([^`]+)`/g)) {
+        const span = elementAt(match, 1)
         if (span.includes('::')) {
           current = span
           if (!documented.has(current)) documented.set(current, new Set())
