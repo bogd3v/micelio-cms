@@ -1,7 +1,9 @@
 import type { Core } from '@strapi/strapi'
 import { PAGE_UID } from '../constants/uids'
+import { callMethod, memberOf } from '../utils/shape'
 
 const PERMISSION_UID = 'plugin::users-permissions.permission'
+const PERMISSIONS_SERVICE = 'plugin::users-permissions.users-permissions'
 
 /**
  * Removes every users-permissions permission on pages (#75): the frontend
@@ -10,15 +12,17 @@ const PERMISSION_UID = 'plugin::users-permissions.permission'
  * Idempotent. Returns how many were removed.
  */
 export async function revokePagePermissions(strapi: Core.Strapi): Promise<number> {
-  const permissions = (await strapi.db.query(PERMISSION_UID).findMany({
+  const permissions: unknown[] = await strapi.db.query(PERMISSION_UID).findMany({
     select: ['id'],
     where: { action: { $startsWith: `${PAGE_UID}.` } },
-  })) as { id: number }[]
+  })
   if (permissions.length === 0) return 0
 
   await strapi.db.query(PERMISSION_UID).deleteMany({
-    where: { id: { $in: permissions.map((permission) => permission.id) } },
+    where: {
+      id: { $in: permissions.map((permission) => memberOf(permission, 'id', PERMISSION_UID)) },
+    },
   })
-  await strapi.service('plugin::users-permissions.users-permissions').initialize()
+  await callMethod(strapi.service(PERMISSIONS_SERVICE), 'initialize', PERMISSIONS_SERVICE)
   return permissions.length
 }

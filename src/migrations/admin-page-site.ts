@@ -1,5 +1,7 @@
 import type { Core } from '@strapi/strapi'
 import { SITE_UID } from '@micelio/strapi-plugin-core/strapi-server'
+import { localeCodes } from '../utils/i18n-locales'
+import { callMethod, isRecord, listOf, memberOf } from '../utils/shape'
 
 const ROLE_UID = 'admin::role'
 const PERMISSION_UID = 'admin::permission'
@@ -13,16 +15,8 @@ const NESTED_TYPES = new Set(['relation', 'component', 'dynamiczone', 'media'])
 /** Strapi gives Author this condition on every type; no site has a creator, so it hides them all. */
 const CREATOR_CONDITION = 'admin::is-creator'
 
-interface AdminRole {
-  id: number
-}
-
-interface AdminPermission {
-  id: number
-  action: string
-  properties: { fields?: string[]; locales?: string[] } | null
-  conditions: string[] | null
-}
+/** Strapi's service that writes a role's permissions. */
+const ROLE_SERVICE = 'admin::role'
 
 /**
  * Lets the admin roles Editor and Author pick the site of the pages they create (#373, decision
@@ -47,28 +41,27 @@ interface AdminPermission {
  * @returns How many permissions were created or changed.
  */
 export async function grantEditorsPageSite(strapi: Core.Strapi): Promise<number> {
-  const roles = (await strapi.db.query(ROLE_UID).findMany({
+  const roles: unknown[] = await strapi.db.query(ROLE_UID).findMany({
     select: ['id'],
     where: { name: { $in: ROLE_NAMES } },
-  })) as AdminRole[]
+  })
   if (roles.length === 0) return 0
 
   const attributes = strapi.contentType(SITE_UID).attributes as Record<string, { type: string }>
   const fields = Object.entries(attributes)
     .filter(([, attribute]) => !NESTED_TYPES.has(attribute.type))
     .map(([name]) => name)
-  const locales = (
-    (await strapi.plugin('i18n').service('locales').find()) as { code: string }[]
-  ).map((locale) => locale.code)
+  const locales = await localeCodes(strapi)
 
   const permissions = strapi.db.query(PERMISSION_UID)
   let changed = 0
   for (const role of roles) {
-    const reads = (await permissions.findMany({
-      where: { role: role.id, action: READ_ACTION, subject: SITE_UID },
-    })) as AdminPermission[]
+    const roleId = memberOf(role, 'id', ROLE_UID)
+    const reads: unknown[] = await permissions.findMany({
+      where: { role: roleId, action: READ_ACTION, subject: SITE_UID },
+    })
     if (reads.length === 0) {
-      await strapi.service('admin::role').addPermissions(role.id, [
+      await callMethod(strapi.service(ROLE_SERVICE), 'addPermissions', ROLE_SERVICE, roleId, [
         {
           action: READ_ACTION,
           subject: SITE_UID,
@@ -79,27 +72,36 @@ export async function grantEditorsPageSite(strapi: Core.Strapi): Promise<number>
       changed += 1
     }
     for (const read of reads) {
-      const isCreatorOnly = read.conditions?.includes(CREATOR_CONDITION) ?? false
-      if (read.properties?.locales != null && !isCreatorOnly) continue
+      const conditions = memberOf(read, 'conditions', PERMISSION_UID) ?? []
+      const isCreatorOnly = Array.isArray(conditions) && conditions.includes(CREATOR_CONDITION)
+      const stored = memberOf(read, 'properties', PERMISSION_UID)
+      const properties = isRecord(stored) ? stored : {}
+      // Both arrive: `null` stored in the JSON column, `undefined` for a property not there.
+      const hasLocales = properties.locales !== null && properties.locales !== undefined
+      if (hasLocales && !isCreatorOnly) continue
       await permissions.update({
-        where: { id: read.id },
+        where: { id: memberOf(read, 'id', PERMISSION_UID) },
         data: {
-          properties: { ...read.properties, locales: read.properties?.locales ?? locales },
-          conditions: (read.conditions ?? []).filter((name) => name !== CREATOR_CONDITION),
+          properties: { ...properties, locales: properties.locales ?? locales },
+          conditions: listOf(conditions, PERMISSION_UID).filter(
+            (name) => name !== CREATOR_CONDITION
+          ),
         },
       })
       changed += 1
     }
 
-    const pagePermissions = (await permissions.findMany({
-      where: { role: role.id, subject: PAGE_UID, action: { $startsWith: ACTION_PREFIX } },
-    })) as AdminPermission[]
+    const pagePermissions: unknown[] = await permissions.findMany({
+      where: { role: roleId, subject: PAGE_UID, action: { $startsWith: ACTION_PREFIX } },
+    })
     for (const permission of pagePermissions) {
-      const listed = permission.properties?.fields
-      if (!Array.isArray(listed) || listed.includes('site')) continue
+      const properties = memberOf(permission, 'properties', PERMISSION_UID)
+      if (!isRecord(properties) || !Array.isArray(properties.fields)) continue
+      const listed: unknown[] = properties.fields
+      if (listed.includes('site')) continue
       await permissions.update({
-        where: { id: permission.id },
-        data: { properties: { ...permission.properties, fields: [...listed, 'site'] } },
+        where: { id: memberOf(permission, 'id', PERMISSION_UID) },
+        data: { properties: { ...properties, fields: [...listed, 'site'] } },
       })
       changed += 1
     }

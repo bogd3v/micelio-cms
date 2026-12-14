@@ -1,5 +1,7 @@
 import type { Core } from '@strapi/strapi'
 import { SITE_UID } from '@micelio/strapi-plugin-core/strapi-server'
+import { componentAttributes } from '../utils/components'
+import { isRecord, memberOf, stringOf } from '../utils/shape'
 
 const PERMISSION_UID = 'admin::permission'
 const SUPER_ADMIN_CODE = 'strapi-super-admin'
@@ -9,23 +11,18 @@ const WRITE_ACTIONS = [
 ]
 const THEME_FIELD = 'theme'
 
-interface AdminPermission {
-  id: number
-  properties: { fields?: string[] | null } | null
-}
-
 const isThemePath = (path: string): boolean =>
   path === THEME_FIELD || path.startsWith(`${THEME_FIELD}.`)
 
 /** The leaf field paths of the site other than the theme, as Strapi lists them in a role. */
 function fieldsWithoutTheme(strapi: Core.Strapi): string[] {
   type Attributes = Record<string, { type: string; component?: string }>
-  const components = strapi.components as unknown as Record<string, { attributes: unknown }>
   const walk = (attributes: Attributes, prefix: string, depth: number): string[] =>
     Object.entries(attributes).flatMap(([name, attribute]) => {
       const path = prefix ? `${prefix}.${name}` : name
       if (attribute.type !== 'component' || !attribute.component || depth === 0) return [path]
-      const inner = walk(components[attribute.component]!.attributes as Attributes, path, depth - 1)
+      const nested = componentAttributes(strapi, attribute.component)
+      const inner = walk(nested, path, depth - 1)
       return inner.length > 0 ? inner : [path]
     })
   const attributes = strapi.contentType(SITE_UID).attributes as Attributes
@@ -51,26 +48,29 @@ function fieldsWithoutTheme(strapi: Core.Strapi): string[] {
  */
 export async function restrictThemeToSuperAdmin(strapi: Core.Strapi): Promise<number> {
   const permissions = strapi.db.query(PERMISSION_UID)
-  const rows = (await permissions.findMany({
+  const rows: unknown[] = await permissions.findMany({
     where: {
       subject: SITE_UID,
       action: { $in: WRITE_ACTIONS },
     },
     populate: ['role'],
-  })) as (AdminPermission & { role?: { code?: string } | null })[]
+  })
 
   let changed = 0
   for (const row of rows) {
     // A permission of an admin API token has no role; only a Super Admin role is left alone.
-    if (row.role?.code === SUPER_ADMIN_CODE) continue
-    const listed = row.properties?.fields
+    const role = memberOf(row, 'role', PERMISSION_UID)
+    if (isRecord(role) && role.code === SUPER_ADMIN_CODE) continue
+    const stored = memberOf(row, 'properties', PERMISSION_UID)
+    const properties = isRecord(stored) ? stored : {}
+    const listed: unknown = properties.fields
     const kept = Array.isArray(listed)
-      ? listed.filter((path) => !isThemePath(path))
+      ? listed.filter((path) => !isThemePath(stringOf(path, PERMISSION_UID)))
       : fieldsWithoutTheme(strapi)
     if (Array.isArray(listed) && kept.length === listed.length) continue
     await permissions.update({
-      where: { id: row.id },
-      data: { properties: { ...row.properties, fields: kept } },
+      where: { id: memberOf(row, 'id', PERMISSION_UID) },
+      data: { properties: { ...properties, fields: kept } },
     })
     changed += 1
   }

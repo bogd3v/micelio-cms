@@ -1,5 +1,7 @@
-import type { Core, UID } from '@strapi/strapi'
+import type { Core } from '@strapi/strapi'
 import { SITE_UID } from '@micelio/strapi-plugin-core/strapi-server'
+import { storedDefaultLocale } from '../utils/i18n-locales'
+import { isRecord, localeOf, memberOf, stringOf } from '../utils/shape'
 
 const SITE_SETTING_UID = 'api::site-setting.site-setting'
 
@@ -33,32 +35,29 @@ function originOf(value: unknown): string | null {
  * @returns The origin written, or `null` when nothing was written.
  */
 export async function ensureDefaultSiteUrl(strapi: Core.Strapi): Promise<string | null> {
-  const rows = (await strapi.db.query(SITE_UID).findMany({
+  const rows: unknown[] = await strapi.db.query(SITE_UID).findMany({
     where: { isDefault: true },
     select: ['documentId', 'locale', 'url'],
-  })) as { documentId: string; locale: string; url: string | null }[]
+  })
   const [firstRow] = rows
-  if (!firstRow || rows.some((row) => row.url)) return null
+  if (!firstRow || rows.some((row) => memberOf(row, 'url', SITE_UID))) return null
 
-  const defaultLocale = (await (
-    strapi.plugin('i18n').service('locales') as { getDefaultLocale: () => Promise<string> }
-  ).getDefaultLocale()) as string
-  const setting = (await strapi.db
+  const defaultLocale = await storedDefaultLocale(strapi)
+  const setting: unknown = await strapi.db
     .query(SITE_SETTING_UID)
-    .findOne({ where: { locale: defaultLocale }, select: ['url'] })) as { url?: string } | null
+    .findOne({ where: { locale: defaultLocale }, select: ['url'] })
 
-  const origin = originOf(setting?.url) ?? originOf(process.env.FRONTEND_URL)
+  const origin =
+    originOf(isRecord(setting) ? setting.url : undefined) ?? originOf(process.env.FRONTEND_URL)
   if (!origin) return null
 
   // `url` is not localized, so Strapi writes it to every locale of the site.
-  const row = rows.find((candidate) => candidate.locale === defaultLocale) ?? firstRow
-  const sites = strapi.documents(SITE_UID as UID.ContentType)
-  // The host's types do not know the core's attributes.
-  type Data = NonNullable<Parameters<typeof sites.update>[0]['data']>
-  await sites.update({
-    documentId: row.documentId,
-    locale: row.locale,
-    data: { url: origin } as unknown as Data,
+  const row =
+    rows.find((candidate) => memberOf(candidate, 'locale', SITE_UID) === defaultLocale) ?? firstRow
+  await strapi.documents(SITE_UID).update({
+    documentId: stringOf(memberOf(row, 'documentId', SITE_UID), SITE_UID),
+    locale: localeOf(memberOf(row, 'locale', SITE_UID), SITE_UID),
+    data: { url: origin },
   })
   return origin
 }
