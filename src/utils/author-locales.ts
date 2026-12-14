@@ -90,9 +90,10 @@ export async function createAuthorsForLocale(strapi: Core.Strapi, code: string):
     populate: ['avatar'],
     orderBy: { id: 'asc' },
   })) as (AuthorBase & { documentId: string; locale: string | null })[]
-  const byDocument = new Map<string, typeof rows>()
+  const byDocument = new Map<string, [(typeof rows)[number], ...typeof rows]>()
   for (const row of rows) {
-    byDocument.set(row.documentId, [...(byDocument.get(row.documentId) ?? []), row])
+    const group = byDocument.get(row.documentId)
+    byDocument.set(row.documentId, group ? [...group, row] : [row])
   }
   let created = 0
   for (const [documentId, localizations] of byDocument) {

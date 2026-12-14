@@ -30,8 +30,9 @@ export async function migrateSliderItems(strapi: Core.Strapi): Promise<number> {
       orderBy: { id: 'asc' },
       limit: BATCH_SIZE,
     })) as SliderRow[]
-    if (rows.length === 0) return migrated
-    lastId = rows[rows.length - 1].id
+    const last = rows[rows.length - 1]
+    if (!last) return migrated
+    lastId = last.id
 
     for (const row of rows) {
       if ((row.items?.length ?? 0) > 0 || !row.files?.length) continue

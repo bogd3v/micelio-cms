@@ -11,8 +11,10 @@ import { PAGE_UID } from '../constants/uids'
 
 /** The block whose items carry `badges`. */
 const FEATURE_GRID = 'section.feature-grid'
+/** A dynamic zone that may hold it. */
+type Zone = 'sections' | 'blocks'
 /** The dynamic zone that may hold it, by content type. */
-const ZONES: Record<string, string> = { [PAGE_UID]: 'sections', [REUSABLE_BLOCK_UID]: 'blocks' }
+const ZONES: Record<string, Zone> = { [PAGE_UID]: 'sections', [REUSABLE_BLOCK_UID]: 'blocks' }
 /** The actions that write `data`; `clone` takes it too (the Content Manager's duplicate). */
 const WRITE_ACTIONS: ReadonlySet<string> = new Set(['create', 'update', 'clone'])
 
@@ -30,11 +32,11 @@ interface Block {
 async function storedBlocks(
   strapi: Core.Strapi,
   uid: string,
+  zone: Zone,
   documentId: string
 ): Promise<Block[][]> {
-  const zone = ZONES[uid]
   const attributes = strapi.contentType(uid as UID.ContentType).attributes as unknown as Record<
-    string,
+    Zone,
     { components: string[] }
   >
   const badges = { populate: { customIcon: { select: ['id'] } } }
@@ -54,14 +56,15 @@ async function storedBlocks(
 async function assertBadgeIconsExclusive(
   strapi: Core.Strapi,
   uid: string,
+  zone: Zone,
   documentId: string
 ): Promise<void> {
-  for (const blocks of await storedBlocks(strapi, uid, documentId)) {
+  for (const blocks of await storedBlocks(strapi, uid, zone, documentId)) {
     for (const [blockIndex, { items }] of blocks.entries()) {
       for (const [itemIndex, { badges }] of (items ?? []).entries()) {
         const badgeIndex = (badges ?? []).findIndex(({ icon, customIcon }) => icon && customIcon)
         if (badgeIndex === -1) continue
-        const path = [ZONES[uid], blockIndex, 'items', itemIndex, 'badges', badgeIndex]
+        const path = [zone, blockIndex, 'items', itemIndex, 'badges', badgeIndex]
         const field = [...path, 'customIcon'].map(String)
         const message = `A badge takes an icon or a custom icon, not both (${field.join('.')})`
         throw new errors.ValidationError(message, {
@@ -94,7 +97,7 @@ export function refuseBadgesWithBothIcons(strapi: Core.Strapi): void {
       const result = await next()
       // `null` when the document of an update does not exist.
       const saved = result as { documentId: string } | null
-      if (saved) await assertBadgeIconsExclusive(strapi, context.uid, saved.documentId)
+      if (saved) await assertBadgeIconsExclusive(strapi, context.uid, zone, saved.documentId)
       return result
     })
   })

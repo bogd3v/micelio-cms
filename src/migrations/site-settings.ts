@@ -17,7 +17,7 @@ const MARKER = { type: 'core', name: 'migrations', key: 'site-seed' }
 const SITE_LOCALES = ['en', 'es']
 
 /** Text of a new site, per locale; the admin panel replaces it. */
-const NEUTRAL_TEXT: Record<string, { description: string }> = {
+const NEUTRAL_TEXT: Record<string, { description: string }> & { en: { description: string } } = {
   en: { description: 'A site built with Micelio' },
   es: { description: 'Un sitio hecho con Micelio' },
 }

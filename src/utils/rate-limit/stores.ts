@@ -104,7 +104,8 @@ export function createLimiters(
       storeClient,
       storeType: 'knex',
       tableName: RATE_LIMIT_TABLE,
-      schemaName: strapi.db.getSchemaName(),
+      // No schema joins to '', which the library treats as none.
+      schemaName: [strapi.db.getSchemaName()].join(''),
       tableCreated: true,
       // Prunes rows expired an hour ago, every 5 minutes; stopped on destroy.
       clearExpiredByTimeout: true,

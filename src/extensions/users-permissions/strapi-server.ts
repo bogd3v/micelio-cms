@@ -24,14 +24,23 @@ import {
 
 type Route = { method: string; path: string; handler: string; config?: Record<string, unknown> }
 
+type Handler = (ctx: Context) => Promise<unknown>
+
+/** The actions of the plugin's `auth` controller that this extension wraps or replaces. */
+type AuthAction =
+  | 'callback'
+  | 'register'
+  | 'forgotPassword'
+  | 'resetPassword'
+  | 'changePassword'
+  | 'emailConfirmation'
+
 /** The plugin exports `auth` as a factory, so a property assigned on it would be ignored. */
-type AuthControllerFactory = (args: {
-  strapi: unknown
-}) => Record<string, (ctx: Context) => Promise<unknown>>
+type AuthControllerFactory = (args: { strapi: unknown }) => Record<AuthAction, Handler>
 
 interface UsersPermissionsPlugin {
   controllers: {
-    user: Record<string, (ctx: Context) => Promise<unknown>>
+    user: Record<string, Handler> & Record<'me', Handler>
     auth: AuthControllerFactory
   }
   services: Record<string, (args: { strapi: unknown }) => Record<string, never>>

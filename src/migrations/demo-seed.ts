@@ -212,7 +212,7 @@ export async function seedDemoContent(strapi: Core.Strapi): Promise<DemoSeedRepo
     }
   })
 
-  const showcaseId = await seedShowcasePage(strapi, categoryIds.garden)
+  const showcaseId = await seedShowcasePage(strapi, String(categoryIds.garden))
   if (profile === 'landing' && siteDocumentId) {
     // `homePage` is localized: each language points at its own version of the page.
     await forEachLocale((locale) =>
@@ -232,6 +232,7 @@ export async function seedDemoContent(strapi: Core.Strapi): Promise<DemoSeedRepo
 async function seedShowcasePage(strapi: Core.Strapi, category: string): Promise<string> {
   const [main, ...others] = DEMO_LOCALES
   const palettes = DEMO_ARTICLES.map((article) => article.palette)
+  const hills = palettes.map(([, hill]) => hill)
   const gallery: number[] = []
   for (const [index, palette] of palettes.entries()) {
     gallery.push(
@@ -242,15 +243,15 @@ async function seedShowcasePage(strapi: Core.Strapi, category: string): Promise<
   const icons = [] as number[]
   const logos = [] as number[]
   for (const [index, shape] of shapes.entries()) {
-    icons.push(await uploadSvg(strapi, `icon-${shape}`, iconSvg(palettes[index][1], shape)))
+    icons.push(await uploadSvg(strapi, `icon-${shape}`, iconSvg(String(hills[index]), shape)))
     logos.push(await uploadSvg(strapi, `logo-${shape}`, iconSvg('#5a5a5a', shape)))
   }
   const media: ShowcaseMedia = {
-    hero: gallery[0],
+    hero: Number(gallery[0]),
     icons: icons as ShowcaseMedia['icons'],
     logos: logos as ShowcaseMedia['logos'],
     gallery,
-    poster: gallery[1],
+    poster: Number(gallery[1]),
     model: await uploadFile(strapi, 'triangle.gltf', triangleGltf(), 'model/gltf+json'),
     category,
   }

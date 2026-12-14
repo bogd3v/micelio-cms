@@ -86,8 +86,9 @@ async function migrateGalleryImages(
       orderBy: { id: 'asc' },
       limit: BATCH_SIZE,
     })) as GalleryRow[]
-    if (rows.length === 0) return
-    lastId = rows[rows.length - 1].id
+    const last = rows[rows.length - 1]
+    if (!last) return
+    lastId = last.id
 
     for (const { id, images, items } of rows) {
       if (!images?.length) continue
@@ -172,6 +173,6 @@ function zoneTableOf(strapi: Core.Strapi, uid: string, zone: string): ZoneTable 
     name: joinTable.name,
     component: joinTable.morphColumn.idColumn.name,
     type: joinTable.morphColumn.typeColumn.name,
-    field: Object.keys(joinTable.on ?? { field: zone })[0],
+    field: String(Object.keys(joinTable.on ?? { field: zone })[0]),
   }
 }

@@ -26,7 +26,7 @@ function isValidContact(value: string): boolean {
   if (!value.startsWith('mailto:')) return false
   const [address, ...rest] = value.slice('mailto:'.length).split('?')
   // One address; the only header field allowed is `subject`.
-  if (!MAILTO_ADDRESS.test(address)) return false
+  if (!MAILTO_ADDRESS.test(String(address))) return false
   return rest.length === 0 || (rest.length === 1 && MAILTO_SUBJECT.test(`?${rest[0]}`))
 }
 

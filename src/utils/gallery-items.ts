@@ -29,7 +29,7 @@ const ZONES: Record<string, string> = {
 export function defaultGalleryItems(strapi: Core.Strapi): void {
   strapi.documents.use(async (context, next) => {
     const { data } = context.params as { data?: Record<string, unknown> }
-    const blocks = context.action === 'create' ? data?.[ZONES[context.uid]] : undefined
+    const blocks = context.action === 'create' ? data?.[String(ZONES[context.uid])] : undefined
     if (Array.isArray(blocks)) {
       for (const block of blocks as ({ __component?: string; items?: unknown } | null)[]) {
         if (block?.__component === GALLERY && block.items === undefined) block.items = []

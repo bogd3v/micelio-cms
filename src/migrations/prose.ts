@@ -205,8 +205,8 @@ function zoneTableOf(strapi: Core.Strapi): ZoneTable {
     entity: joinTable.joinColumn.name,
     component: joinTable.morphColumn.idColumn.name,
     type: joinTable.morphColumn.typeColumn.name,
-    field: Object.keys(joinTable.on ?? { field: ZONE })[0],
-    order: Object.keys(joinTable.orderBy ?? { order: 'asc' })[0],
+    field: String(Object.keys(joinTable.on ?? { field: ZONE })[0]),
+    order: String(Object.keys(joinTable.orderBy ?? { order: 'asc' })[0]),
   }
 }
 
@@ -217,21 +217,28 @@ function headingsOf(markdown: string): Heading[] {
   for (const [index, line] of lines.entries()) {
     if (fence) {
       const closing = FENCE_CLOSE.exec(line)
-      if (closing && closing[1][0] === fence.char && closing[1].length >= fence.size) fence = null
+      // Around its run of fence characters a closing line holds only blanks.
+      if (
+        closing &&
+        closing[0].trim().startsWith(fence.char) &&
+        closing[0].trim().length >= fence.size
+      )
+        fence = null
       continue
     }
     const opening = FENCE.exec(line)
     if (opening) {
-      fence = { char: opening[1][0], size: opening[1].length }
+      const run = opening[0].trimStart()
+      fence = { char: run.charAt(0), size: run.length }
       continue
     }
     const atx = ATX.exec(line)
     if (atx) {
       const text = (atx[2] ?? '').replace(/[ \t]+#+$/, '').replace(/^#+$/, '')
-      headings.push({ level: atx[1].length, text: text.trim(), line: index + 1 })
+      headings.push({ level: String(atx[1]).length, text: text.trim(), line: index + 1 })
       continue
     }
-    const previous = index > 0 ? lines[index - 1] : ''
+    const previous = lines[index - 1] ?? ''
     const level = SETEXT_H1.test(line) ? 1 : SETEXT_H2.test(line) ? 2 : 0
     if (level && PARAGRAPH.test(previous) && !ATX.test(previous)) {
       headings.push({ level, text: previous.trim(), line: index })

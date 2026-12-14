@@ -36,13 +36,13 @@ export interface SecurityEventFields {
   /** A server-generated request id (letters, digits, hyphens, up to 64). Never a client-supplied value. */
   requestId?: string
   /** The user's numeric id. Never an email or a username. */
-  actor?: number | string
+  actor?: number | string | undefined
   /** Output of {@link hashIdentifier} for the client (address or account), never the raw value. */
-  client?: string
+  client?: string | undefined
   /** Request path; query string dropped, emails, addresses and token-like runs redacted. */
-  path?: string
+  path?: string | undefined
   /** One of `SECURITY_REASONS`; anything else is dropped. */
-  reason?: string
+  reason?: string | undefined
   /** Count of events of this kind left unwritten by a flood limit; a non-negative safe integer, else dropped. */
   suppressed?: number
 }
@@ -140,7 +140,7 @@ function buildMeta(event: SecurityEvent, fields: SecurityEventFields): SecurityL
   const reason = (SECURITY_REASONS as readonly string[]).find((r) => r === fields.reason)
   if (reason) meta.reason = reason
   if (Number.isSafeInteger(fields.suppressed) && (fields.suppressed as number) >= 0) {
-    meta.suppressed = fields.suppressed
+    meta.suppressed = Number(fields.suppressed)
   }
   return meta
 }

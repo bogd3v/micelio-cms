@@ -30,8 +30,9 @@ export async function reportNewsletterConsent(strapi: Core.Strapi): Promise<numb
       orderBy: { id: 'asc' },
       limit: BATCH_SIZE,
     })) as NewsletterRow[]
-    if (rows.length === 0) return missing
-    lastId = rows[rows.length - 1].id
+    const last = rows[rows.length - 1]
+    if (!last) return missing
+    lastId = last.id
 
     for (const row of rows) {
       strapi.log.warn(`[newsletter] entry ${row.id} has no consentText`)

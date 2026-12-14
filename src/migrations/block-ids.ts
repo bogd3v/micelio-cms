@@ -59,8 +59,9 @@ async function fillField(strapi: Core.Strapi, uid: string, field: string): Promi
       orderBy: { id: 'asc' },
       limit: BATCH_SIZE,
     })) as IdRow[]
-    if (rows.length === 0) return filled
-    lastId = rows[rows.length - 1].id
+    const last = rows[rows.length - 1]
+    if (!last) return filled
+    lastId = last.id
 
     for (const row of rows) {
       await query.update({ where: { id: row.id }, data: { [field]: randomUUID() } })

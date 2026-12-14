@@ -34,7 +34,7 @@ function pageSettingsAttributes(): Set<string> {
 
 /** The top-level attribute of a field path: `visibility` for `visibility.inMenu`. */
 function attributeOf(field: string): string {
-  return field.split('.')[0]
+  return String(field.split('.')[0])
 }
 
 /**

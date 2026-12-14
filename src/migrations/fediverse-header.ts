@@ -76,7 +76,7 @@ export async function migrateFediverseHeader(strapi: Core.Strapi): Promise<numbe
   }
 
   // The component keeps its other fields: only `header` is given for an existing one.
-  type Data = Parameters<typeof settings.update>[0]['data']
+  type Data = NonNullable<Parameters<typeof settings.update>[0]['data']>
   const fediverse = site.fediverse
     ? { id: site.fediverse.id, header: file.id }
     : { header: file.id }
