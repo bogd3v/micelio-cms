@@ -62,7 +62,7 @@ export function purgeCutoff(now: Date, days: number): Date {
  * accounts are a moderator's decision and stay. Only `createdAt` counts:
  * resending the confirmation email edits the row, which must not extend the wait.
  */
-export function unconfirmedUserFilter(cutoff: Date): Record<string, unknown> {
+function unconfirmedUserFilter(cutoff: Date): Record<string, unknown> {
   return {
     confirmed: false,
     blocked: false,
@@ -80,7 +80,7 @@ export function unconfirmedUserFilter(cutoff: Date): Record<string, unknown> {
  * deleting the pending row and creating a new one, so a person who asks again
  * restarts the wait, and `updatedAt` is never moved by anything else.
  */
-export function unconfirmedSubscriberFilter(cutoff: Date): Record<string, unknown> {
+function unconfirmedSubscriberFilter(cutoff: Date): Record<string, unknown> {
   return { confirmed: false, createdAt: { $lt: cutoff.toISOString() } }
 }
 

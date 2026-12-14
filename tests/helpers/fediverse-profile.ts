@@ -13,19 +13,14 @@ async function defaultSiteId(): Promise<string> {
  * Updates the default site (`plugin::micelio.site`, default locale), where the actor's profile and
  * the object type are read from. Call it after `setupStrapi()`.
  */
-export async function updateDefaultSite(
-  data: Record<string, unknown>,
-  locale?: string
-): Promise<unknown> {
+async function updateDefaultSite(data: Record<string, unknown>, locale?: string): Promise<unknown> {
   return strapi
     .documents(SITE_UID)
     .update({ documentId: await defaultSiteId(), data, ...(locale ? { locale } : {}) } as never)
 }
 
 /** Sets the `fediverse` component of the default site; `null` empties it. */
-export async function writeFediverseProfile(
-  fediverse: Record<string, unknown> | null
-): Promise<unknown> {
+async function writeFediverseProfile(fediverse: Record<string, unknown> | null): Promise<unknown> {
   return updateDefaultSite({ fediverse })
 }
 

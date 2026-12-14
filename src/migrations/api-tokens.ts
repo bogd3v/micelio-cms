@@ -17,7 +17,7 @@ export interface EnvToken {
  * micelio, section 1): without it a page's `section.reusable` answers without its `reusableBlock`
  * relation. The core's `READ_ACTIONS` does not list it, so both read tokens add it here.
  */
-export const REUSABLE_BLOCK_READ_ACTION = 'plugin::micelio.reusable-block.find'
+const REUSABLE_BLOCK_READ_ACTION = 'plugin::micelio.reusable-block.find'
 
 /** Name of the frontend server's Custom API token. */
 export const FRONTEND_TOKEN_NAME = 'frontend'
@@ -95,7 +95,7 @@ export const FRONTEND_TOKEN: EnvToken = {
 }
 
 /** Definition of the static build token, created from `BUILD_API_TOKEN`. */
-export const BUILD_TOKEN: EnvToken = {
+const BUILD_TOKEN: EnvToken = {
   env: 'BUILD_API_TOKEN',
   name: BUILD_TOKEN_NAME,
   description: 'Static build, read-only (BUILD_API_TOKEN)',

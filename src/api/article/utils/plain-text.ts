@@ -7,7 +7,7 @@ import type { BodyBlock } from '../../../types/blocks'
 import { CITATION_PATTERN } from './citations'
 
 /** Hard cap so a huge article can't bloat every row it is copied into. */
-export const MAX_PLAIN_TEXT_LENGTH = 100_000
+const MAX_PLAIN_TEXT_LENGTH = 100_000
 
 /** An HTML comment. */
 const HTML_COMMENT = /<!--[\s\S]*?-->/g

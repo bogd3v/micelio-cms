@@ -34,6 +34,17 @@ module.exports = {
   ...(maxWorkers === undefined ? {} : { maxWorkers }),
   testEnvironment: 'node',
   testMatch: ['**/tests/**/*.test.[jt]s'],
+  // The suites boot the compiled copy in `dist/`; the inline source maps of
+  // tests/jest.global-setup.js map its coverage back to `src/` and `config/`.
+  collectCoverageFrom: [
+    'src/**/*.{ts,tsx}',
+    'config/**/*.ts',
+    'dist/src/**/*.js',
+    'dist/config/**/*.js',
+    '!**/*.d.ts',
+  ],
+  // A ratchet: the lower of two runs, rounded down. Never lowered.
+  coverageThreshold: { global: { lines: 91, branches: 75 } },
   testPathIgnorePatterns: [
     '/node_modules/',
     '/dist/',

@@ -24,32 +24,6 @@ export interface ApiDocument {
   locale?: string | null
 }
 
-/**
- * An ActivityPub object or activity as JSON-LD (actor, Article, collection,
- * Create...). Only the fields the suites read are named; JSON-LD allows a
- * value or an array for most of them.
- */
-export interface ActivityJson {
-  id?: string
-  type?: string
-  actor?: string
-  object?: ActivityJson
-  name?: string
-  summary?: string
-  content?: string
-  url?: string
-  attributedTo?: string
-  to?: string | string[]
-  cc?: string | string[]
-  published?: string
-  updated?: string
-  image?: { url: string; mediaType?: string; name?: string }
-  outbox?: string
-  totalItems?: number
-  orderedItems?: ActivityJson | ActivityJson[]
-  [field: string]: unknown
-}
-
 /** The site settings single type (`GET /api/site-setting?populate=*`). */
 export interface ApiSiteSetting {
   documentId: string
@@ -80,7 +54,7 @@ export interface ApiSiteSetting {
   fediverse?: { username: string | null; summary: string | null; discoverable: boolean } | null
 }
 
-export interface ApiSiteTheme {
+interface ApiSiteTheme {
   themeId: string | null
   themeVersion: string | null
   themeDigest: string | null

@@ -5,9 +5,9 @@ const CATEGORY_UID = 'plugin::micelio.category'
 const ARTICLE_UID = 'api::article.article'
 
 /** Locales the categories are translated into. Spanish is the blog's own language. */
-export const CATEGORY_LOCALES = ['es', 'en'] as const
+const CATEGORY_LOCALES = ['es', 'en'] as const
 /** A locale of `CATEGORY_LOCALES`. */
-export type CategoryLocale = (typeof CATEGORY_LOCALES)[number]
+type CategoryLocale = (typeof CATEGORY_LOCALES)[number]
 
 interface CategoryText {
   name: string
@@ -132,7 +132,7 @@ export const CATEGORY_TARGETS: CategoryTarget[] = [
 ]
 
 /** Legacy categories that stop existing; their articles are left without a category. */
-export const REMOVED_CATEGORIES = ['tutorial']
+const REMOVED_CATEGORIES = ['tutorial']
 
 interface CategoryRow {
   id: number

@@ -6,7 +6,10 @@
 
 `.github/workflows/ci.yml` is a reusable workflow, also run on every pull request to `main` or `develop`. Its one job, `check`, calls `check.yml` of `bogd3v/micelio-engineering` (pinned by commit SHA; [its documentation](https://github.com/bogd3v/micelio-engineering/blob/main/docs/workflows.md)), which runs:
 
-- `Checks`: `npm audit --audit-level=critical`, typecheck, lint, format, the Jest suites (not sharded), `lint:licenses` and `lint:standard`.
+- `Types`: typecheck.
+- `Lint`: lint, format and `lint:unused` (the input `unused`).
+- `Tests`: `npm run test:coverage` (the input `test-script`), the Jest suites (not sharded) with the coverage floor of `jest.config.js`.
+- `Dependencies`: `npm audit --audit-level=critical`, `lint:licenses` and `lint:standard`.
 - `REUSE`: `reuse lint`, the licence headers and `REUSE.toml`.
 - `Build`: `npm run build`.
 

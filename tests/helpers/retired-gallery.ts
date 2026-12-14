@@ -9,7 +9,7 @@ const GALLERY_UID = 'section.gallery'
 const SLIDE_UID = 'shared.slide'
 
 /** An item as an earlier release stored it. */
-export interface StoredItem {
+interface StoredItem {
   file: number
   caption?: string
   credit?: Record<string, unknown>

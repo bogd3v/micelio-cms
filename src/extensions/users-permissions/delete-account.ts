@@ -4,7 +4,7 @@ import { COMMENT_UID } from '../../constants/uids'
 const USER_UID = 'plugin::users-permissions.user'
 
 /** Author shown on the comments of a deleted account. */
-export const ANONYMOUS_AUTHOR = { id: 'anonymous', name: 'Anónimo' }
+const ANONYMOUS_AUTHOR = { id: 'anonymous', name: 'Anónimo' }
 
 /**
  * Deletes a users-permissions user for good and keeps their comments

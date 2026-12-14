@@ -18,7 +18,7 @@ interface AdminContext {
 let reader: ThemeIndexReader | null = null
 
 /** Whether the signed-in admin has the Super Admin role, the only one that may read the picker. */
-export const isSuperAdmin = (ctx: AdminContext): boolean =>
+const isSuperAdmin = (ctx: AdminContext): boolean =>
   ctx.state.user?.roles?.some((role) => role.code === SUPER_ADMIN_ROLE_CODE) ?? false
 
 const text = (value: unknown): string | null => (typeof value === 'string' && value ? value : null)

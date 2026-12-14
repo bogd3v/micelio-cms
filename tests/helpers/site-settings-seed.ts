@@ -19,7 +19,7 @@ export interface SeededSettings {
 }
 
 /** Locales the suites of this migration run in. */
-export async function ensureSpanish(): Promise<void> {
+async function ensureSpanish(): Promise<void> {
   const locales = strapi.plugin('i18n').service('locales')
   if (!(await locales.findByCode('es'))) {
     await locales.create({ code: 'es', name: 'Spanish (es)' })

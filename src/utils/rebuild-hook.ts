@@ -26,7 +26,7 @@ export interface RebuildHookConfig {
 }
 
 /** What changed since the last call, for the receiver's logs. */
-export interface RebuildChange {
+interface RebuildChange {
   uid: string
   event: string
   documentId?: string

@@ -2,10 +2,10 @@ import { createHash } from 'node:crypto'
 import type { Core } from '@strapi/strapi'
 
 /** The kind of API token a bearer belongs to. */
-export type TokenKind = 'content-api' | 'admin'
+type TokenKind = 'content-api' | 'admin'
 
 /** A stored API token, identified by kind and id. */
-export interface TokenInfo {
+interface TokenInfo {
   kind: TokenKind
   id: number
 }

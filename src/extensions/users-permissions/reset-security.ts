@@ -8,7 +8,7 @@ import { hashUserToken } from '../../utils/user-token'
 const USER_UID = 'plugin::users-permissions.user'
 
 /** How long a password reset code works after `forgotPassword` issued it. */
-export const RESET_CODE_TTL_MS = 60 * 60 * 1000
+const RESET_CODE_TTL_MS = 60 * 60 * 1000
 
 /** Attributes added to the user: when the reset code was issued, and when the password last changed. */
 export const SECURITY_ATTRIBUTES = {
@@ -24,7 +24,7 @@ type Params = Record<string, unknown>
  * Every plugin path (`forgotPassword`, `resetPassword`, `changePassword`,
  * admin edits) goes through `user.edit`, so this is the one place to do it.
  */
-export function withSecurityStamps(params: Params, now: Date = new Date()): Params {
+function withSecurityStamps(params: Params, now: Date = new Date()): Params {
   const stamped: Params = { ...params }
   if ('resetPasswordToken' in params) {
     stamped.resetPasswordIssuedAt = params.resetPasswordToken ? now.toISOString() : null
@@ -36,7 +36,7 @@ export function withSecurityStamps(params: Params, now: Date = new Date()): Para
 }
 
 /** Whether a reset code issued at `issuedAt` still works. A code with no stamp (issued before this fix) does not. */
-export function isResetCodeFresh(issuedAt: unknown, now: number = Date.now()): boolean {
+function isResetCodeFresh(issuedAt: unknown, now: number = Date.now()): boolean {
   if (typeof issuedAt !== 'string') return false
   const issued = Date.parse(issuedAt)
   return Number.isFinite(issued) && now - issued <= RESET_CODE_TTL_MS
@@ -46,7 +46,7 @@ export function isResetCodeFresh(issuedAt: unknown, now: number = Date.now()): b
  * Whether a JWT was issued before the password last changed. `iat` has
  * second precision, so the token the reset itself returns (same second) stays valid.
  */
-export function isIssuedBeforePasswordChange(iat: unknown, changedAt: unknown): boolean {
+function isIssuedBeforePasswordChange(iat: unknown, changedAt: unknown): boolean {
   if (typeof iat !== 'number' || typeof changedAt !== 'string') return false
   const changed = Date.parse(changedAt)
   return Number.isFinite(changed) && iat < Math.floor(changed / 1000)
@@ -61,7 +61,7 @@ type ServiceFactory = (args: { strapi: unknown }) => Service
  * so the link keeps the plain token while the database holds the hash.
  * Clearing (`null`) passes through.
  */
-export function withHashedTokens(params: Params): Params {
+function withHashedTokens(params: Params): Params {
   const hashed: Params = { ...params }
   for (const key of ['confirmationToken', 'resetPasswordToken']) {
     const value = params[key]
