@@ -4,6 +4,7 @@ import { setupStrapi, cleanupStrapi } from './strapi'
 import { getPublicRole, getRole } from './helpers/permissions'
 import type { ApiComment } from './helpers/api-types'
 import { FRONTEND_TOKEN_PERMISSIONS } from '../src/migrations/api-tokens'
+import { elementAt } from './helpers/elements'
 
 const ARTICLE_UID = 'api::article.article'
 const COMMENT_UID = 'plugin::comments.comment'
@@ -251,7 +252,7 @@ describe('Public comments API: fields and filters', () => {
           expect(res.status).toBe(400)
           expect(res.body.data ?? null).toBeNull()
           expect(warn).toHaveBeenCalledTimes(1)
-          expect(String(warn.mock.calls[0][0])).not.toContain('content')
+          expect(String(elementAt(warn.mock.calls, 0)[0])).not.toContain('content')
         }
         expect(error).not.toHaveBeenCalled()
       } finally {

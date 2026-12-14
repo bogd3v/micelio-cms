@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, beforeEach, afterAll } from '@jest/glo
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { seedContent } from './helpers/response-fields-seed'
 import { fillBlockIds } from '../src/migrations/block-ids'
+import { elementAt } from './helpers/elements'
 
 const BLOCKS = [
   'section.hero',
@@ -103,11 +104,11 @@ describe('block ids migration', () => {
 
   it('a second run changes nothing and never rewrites an id it finds', async () => {
     await strapi.db.query('section.stat').update({
-      where: { id: (await rowsOf('section.stat'))[0].id },
+      where: { id: elementAt(await rowsOf('section.stat'), 0).id },
       data: { itemId: 'kept-item' },
     })
     await strapi.db.query('section.hero').update({
-      where: { id: (await rowsOf('section.hero'))[0].id },
+      where: { id: elementAt(await rowsOf('section.hero'), 0).id },
       data: { blockId: 'kept-block' },
     })
 
@@ -118,7 +119,7 @@ describe('block ids migration', () => {
     expect(first).toBeGreaterThan(0)
     expect(second).toBe(0)
     expect(await snapshot()).toEqual(afterFirst)
-    expect((await rowsOf('section.stat'))[0].itemId).toBe('kept-item')
-    expect((await rowsOf('section.hero'))[0].blockId).toBe('kept-block')
+    expect(elementAt(await rowsOf('section.stat'), 0).itemId).toBe('kept-item')
+    expect(elementAt(await rowsOf('section.hero'), 0).blockId).toBe('kept-block')
   })
 })

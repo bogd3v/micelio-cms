@@ -17,6 +17,7 @@ import {
   resetDefaultSite,
   seedSingleType,
 } from './helpers/site-settings-seed'
+import { elementAt } from './helpers/elements'
 
 // The distribution installs `@micelio/strapi-plugin-fediverse` and holds no federation code of its
 // own (bogd3v/micelio-cms#391). The package carries its suites; these pin what only the
@@ -271,7 +272,7 @@ describe('The distribution with @micelio/strapi-plugin-fediverse (FEDIVERSE_ENAB
     for (const code of ['strapi-editor', 'strapi-author']) {
       const upgraded = await siteReads(code)
       expect(upgraded).toHaveLength(1)
-      const fields = upgraded[0].properties.fields ?? []
+      const fields = elementAt(upgraded, 0).properties.fields ?? []
       expect(fields).toContain('name')
       expect(profileFields(fields)).toEqual([])
     }
@@ -333,7 +334,7 @@ describe('The distribution with @micelio/strapi-plugin-fediverse (FEDIVERSE_ENAB
       const object = await served(await publishInEnAndEs('credited-translation', TRANSLATOR))
 
       expect(object.translations).toHaveLength(1)
-      const [translation] = object.translations ?? []
+      const translation = elementAt(object.translations ?? [], 0)
       expect(translation.type).toBe('Translation')
       expect(translation.inLanguage).toBe('es')
       expect([translation.translator].flat()).toEqual([TRANSLATOR])

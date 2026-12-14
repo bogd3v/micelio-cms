@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from '@jest/globals'
 import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { ensureAuthorLocales } from '../src/migrations/author-locales'
+import { elementAt, present } from './helpers/elements'
 
 // Authors are localized (only `bio` differs) so an article links to its author
 // in its own language (#93).
@@ -64,7 +65,8 @@ describe('Author locales', () => {
       number
     >[]
     const result: Record<number, number[]> = {}
-    for (const row of rows) (result[row[article]] ??= []).push(row[author])
+    for (const row of rows)
+      (result[present(row[article], article)] ??= []).push(present(row[author], author))
     return result
   }
 
@@ -275,7 +277,9 @@ describe('Author locales', () => {
 
       // Pre-migration state: only the `en` author row exists and the `es`
       // article (draft and published rows) is linked to it.
-      const [enAuthor, esAuthor] = await authorRows(documentId)
+      const seeded = await authorRows(documentId)
+      const enAuthor = elementAt(seeded, 0)
+      const esAuthor = elementAt(seeded, 1)
       expect([enAuthor.locale, esAuthor.locale]).toEqual(['en', 'es'])
       const esArticleRows = await articleRows(spanish.documentId)
       expect(esArticleRows).toHaveLength(2)

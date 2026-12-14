@@ -24,11 +24,11 @@ describe('demo-secrets script', () => {
           if (!match) throw new Error(`unexpected line: ${line}`)
           return [match[1], match[2]]
         })
-    ) as Record<string, string>
+    ) as Record<string, string> & Record<'RATE_LIMIT_FORWARDER_SECRET' | 'BUILD_API_TOKEN', string>
   const snapshot = () =>
     Object.fromEntries(
       FILES.filter((name) => fs.existsSync(path.join(dir, name))).map((name) => [name, read(name)])
-    )
+    ) as Record<string, string> & Record<'cms.env', string>
   const expectConsistent = () => {
     const cms = env('cms.env')
     expect(env('frontend.env')).toEqual({

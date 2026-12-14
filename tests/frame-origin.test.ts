@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from '@jest/globals'
 import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { frontendFrameOrigin } from '../src/utils/frame-origin'
+import { present } from './helpers/elements'
 
 describe('frontendFrameOrigin', () => {
   it('keeps scheme, host and port, and drops the path, query and credentials', () => {
@@ -72,7 +73,7 @@ describe('frame-src of the admin', () => {
 
   it('allows the frontend origin and itself, and nothing else', async () => {
     const res = await request(strapi.server.httpServer).get('/admin/init').expect(200)
-    const csp = res.headers['content-security-policy']
+    const csp = present(res.headers['content-security-policy'], 'the CSP header')
     expect(csp).toContain(`frame-src 'self' ${FRONTEND};`)
     expect(frameSrc(csp)).toBe(`frame-src 'self' ${FRONTEND}`)
   })

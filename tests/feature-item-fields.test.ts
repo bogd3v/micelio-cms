@@ -4,6 +4,7 @@ import { setupStrapi, cleanupStrapi } from './strapi'
 import { createImage } from './helpers/response-fields-seed-base'
 import { waitUntil } from './helpers/wait-until'
 import { defaultSiteRelation } from '../src/utils/default-site'
+import { elementAt } from './helpers/elements'
 
 // `section.feature-item` gains `link` (`section.link`) and `badges`, a repeatable `shared.badge`
 // (`label`, `icon` or `customIcon`, `url`), next to `icon`, which stays an upload (#461, first pull
@@ -48,9 +49,9 @@ describe('the fields of section.feature-item added by #461', () => {
       status,
       populate: { sections: { on: { 'section.feature-grid': { populate: { items } } } } },
     })
-    return page!.sections[0]
+    return elementAt(page!.sections, 0)
   }
-  const itemOf = async (documentId: string) => (await sectionOf(documentId)).items[0]
+  const itemOf = async (documentId: string) => elementAt((await sectionOf(documentId)).items, 0)
   /** What a save with both icons on the badge at `zone.0.items.0.badges.<index>` is refused with. */
   const bothIcons = (index: number, zone = 'sections') => ({
     name: 'ValidationError',
@@ -124,8 +125,10 @@ describe('the fields of section.feature-item added by #461', () => {
       ],
     })
     const stored = await sectionOf(documentId, 'draft')
-    const [item, ...others] = stored.items
-    const [name, own] = item.badges
+    const item = elementAt(stored.items, 0)
+    const others = stored.items.slice(1)
+    const name = elementAt(item.badges, 0)
+    const own = elementAt(item.badges, 1)
     const update = (badges: Data[]) =>
       documents(PAGE_UID).update({
         documentId,
@@ -152,7 +155,7 @@ describe('the fields of section.feature-item added by #461', () => {
       { id: name.id, icon: null, customIcon: mark },
       { id: own.id, icon: 'leaf', customIcon: null },
     ])
-    expect((await sectionOf(documentId, 'draft')).items[0].badges).toMatchObject([
+    expect(elementAt((await sectionOf(documentId, 'draft')).items, 0).badges).toMatchObject([
       { label: 'Name', icon: null, customIcon: { id: mark } },
       { label: 'Mark', icon: 'leaf', customIcon: null },
     ])
@@ -192,7 +195,7 @@ describe('the fields of section.feature-item added by #461', () => {
         documents(PAGE_UID).update({ documentId, data: { slug: 'refused-update', sections } })
       ).rejects.toMatchObject(refused)
       expect(await counts()).toEqual(before)
-      expect((await sectionOf(documentId, 'draft')).items[0].badges).toMatchObject([
+      expect(elementAt((await sectionOf(documentId, 'draft')).items, 0).badges).toMatchObject([
         { label: 'Kept', icon: 'leaf', customIcon: null },
       ])
 
@@ -258,7 +261,7 @@ describe('the fields of section.feature-item added by #461', () => {
     for (const [path, zone, documentId] of [
       ['/api/pages', 'sections', page.documentId],
       ['/api/reusable-blocks', 'blocks', block.documentId],
-    ]) {
+    ] as const) {
       const res = await get(path, zone, documentId)
       expect([path, res.status]).toEqual([path, 200])
       expect(res.body.data[0][zone][0].items[0].badges).toMatchObject([
@@ -414,13 +417,16 @@ describe('the fields of section.feature-item added by #461', () => {
           }
           if (action === 'update') {
             const stored = await sectionOf(documentId, 'draft')
-            const [item] = stored.items
-            const withIds = badges.map((data, index) => ({ ...data, id: item.badges[index].id }))
+            const item = elementAt(stored.items, 0)
+            const withIds = badges.map((data, index) => ({
+              ...data,
+              id: elementAt(item.badges, index).id,
+            }))
             const items = [{ id: item.id, badges: withIds }]
             const sections = [{ __component: 'section.feature-grid', id: stored.id, items }]
             await documents(PAGE_UID).update({ documentId, data: { sections } })
           }
-          return (await sectionOf(id, 'draft')).items[0].badges
+          return elementAt((await sectionOf(id, 'draft')).items, 0).badges
         }
 
         const one = await source(1)
@@ -434,9 +440,9 @@ describe('the fields of section.feature-item added by #461', () => {
         for (const forms of batchesOf(target)) {
           // What Strapi stores for each form when there is no icon to refuse.
           const stored = await writeEach(forms.map(([, form]) => badge(form())))
-          expect(forms.map(([name], index) => [name, Boolean(stored[index].customIcon)])).toEqual(
-            forms.map(([name]) => [name, keeping.includes(name)])
-          )
+          expect(
+            forms.map(([name], index) => [name, Boolean(elementAt(stored, index).customIcon)])
+          ).toEqual(forms.map(([name]) => [name, keeping.includes(name)]))
 
           // The forms that leave no file are accepted with an icon.
           const leaving = forms.filter(([name]) => !keeping.includes(name))

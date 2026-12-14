@@ -3,6 +3,7 @@ import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { startFakeUmami, type FakeUmami, type MetricRow } from './helpers/fake-umami'
 import type { PopularArticle, StatsSummary } from '../src/types/article-stat'
+import { elementAt } from './helpers/elements'
 
 const ARTICLE_UID = 'api::article.article'
 const STAT_UID = 'api::article-stat.article-stat'
@@ -113,7 +114,8 @@ describe('Article stats (Umami)', () => {
       .map((req) => Number(req.query.startAt))
       .sort((a, b) => a - b)
     expect(starts[0]).toBe(0)
-    const days = (Number(umami.state.requests[0].query.endAt) - starts[1]) / 86_400_000
+    const days =
+      (Number(elementAt(umami.state.requests, 0).query.endAt) - elementAt(starts, 1)) / 86_400_000
     expect(days).toBe(30)
   })
 

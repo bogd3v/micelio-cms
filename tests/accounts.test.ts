@@ -7,6 +7,7 @@ import { getPublicRole, getRole } from './helpers/permissions'
 import { restoreRateLimitEnv, setRateLimitEnv } from './helpers/rate-limit-env'
 import { NO_STORE } from '../src/utils/cache-control'
 import { accountEmailTemplates, applyAccountSettings } from '../src/migrations/account-settings'
+import { elementAt } from './helpers/elements'
 
 const USER_UID = 'plugin::users-permissions.user'
 const PERMISSION_UID = 'plugin::users-permissions.permission'
@@ -23,7 +24,10 @@ interface SentEmail {
   text?: string
 }
 
-type EmailTemplates = Record<string, { options: { object: string; message: string } }>
+type EmailTemplates = Record<
+  'email_confirmation' | 'reset_password',
+  { options: { object: string; message: string } }
+>
 type User = { id: number }
 
 describe('Accounts (users-permissions)', () => {
@@ -187,7 +191,7 @@ describe('Accounts (users-permissions)', () => {
         .post('/api/auth/forgot-password')
         .send({ email: 'rule-change@example.com' })
         .expect(200)
-      const code = new URL(linkIn(sent[sent.length - 1])).searchParams.get('code')
+      const code = new URL(linkIn(elementAt(sent, sent.length - 1))).searchParams.get('code')
       const reset = await http()
         .post('/api/auth/reset-password')
         .send({ code, password: 'password', passwordConfirmation: 'password' })
@@ -213,7 +217,7 @@ describe('Accounts (users-permissions)', () => {
         to: 'ana@example.com',
         subject: 'Confirm your email for Micelio',
       })
-      const link = new URL(linkIn(sent[0]))
+      const link = new URL(linkIn(elementAt(sent, 0)))
       expect(link.pathname).toBe('/api/auth/email-confirmation')
 
       // The link opens the frontend, which confirms with a POST (issue #178).
@@ -256,7 +260,7 @@ describe('Accounts (users-permissions)', () => {
         .post('/api/auth/local/register')
         .send({ username, email: `${username}@example.com`, password: PASSWORD })
         .expect(200)
-      const token = new URL(linkIn(sent[0])).searchParams.get('confirmation')
+      const token = new URL(linkIn(elementAt(sent, 0))).searchParams.get('confirmation')
       if (!token) throw new Error('The link has no token')
       return token
     }
@@ -431,8 +435,8 @@ describe('Accounts (users-permissions)', () => {
         .expect(200)
 
       expect(sent).toHaveLength(1)
-      expect(sent[0].subject).toBe('Reset your Micelio password')
-      const link = new URL(linkIn(sent[0]))
+      expect(elementAt(sent, 0).subject).toBe('Reset your Micelio password')
+      const link = new URL(linkIn(elementAt(sent, 0)))
       expect(`${link.origin}${link.pathname}`).toBe('https://bogdev.test/account/reset-password')
 
       const newPassword = 'An0ther-secret'
@@ -456,7 +460,7 @@ describe('Accounts (users-permissions)', () => {
     const requestCode = async (email: string): Promise<string> => {
       sent.length = 0
       await http().post('/api/auth/forgot-password').send({ email }).expect(200)
-      return new URL(linkIn(sent[0])).searchParams.get('code') as string
+      return new URL(linkIn(elementAt(sent, 0))).searchParams.get('code') as string
     }
     const reset = (code: string, password: string) =>
       http()

@@ -5,6 +5,7 @@ import { setPublicPermissions } from './helpers/permissions'
 import { defaultSiteRelation } from '../src/utils/default-site'
 import { fillBlockIds } from '../src/migrations/block-ids'
 import type { ApiDocument } from './helpers/api-types'
+import { elementAt } from './helpers/elements'
 
 // `shared.code` (#448, first pull request): code with a file name, highlighted lines and a caption,
 // allowed in `article.blocks` and in `page.sections`. The server's highlighter is micelio's.
@@ -59,8 +60,7 @@ describe('shared.code block', () => {
       .get('/api/articles')
       .query({ filters: { slug: { $eq: slug } }, populate: { blocks: { populate: '*' } } })
       .expect(200)
-    const [article] = res.body.data as (ApiDocument & { blocks: Data[] })[]
-    return article.blocks
+    return elementAt(res.body.data as (ApiDocument & { blocks: Data[] })[], 0).blocks
   }
 
   beforeAll(async () => {
@@ -96,7 +96,7 @@ describe('shared.code block', () => {
     })
     await articles().publish({ documentId: draft.documentId })
 
-    const [stored] = await publishedBlocks('code-lines')
+    const stored = elementAt(await publishedBlocks('code-lines'), 0)
     expect(stored.highlight).toEqual([4, 2, 3])
   })
 
@@ -110,7 +110,7 @@ describe('shared.code block', () => {
     })
     await articles().publish({ documentId: draft.documentId })
 
-    const [stored] = await publishedBlocks('code-bare')
+    const stored = elementAt(await publishedBlocks('code-bare'), 0)
     expect(stored).toMatchObject({
       __component: 'shared.code',
       code: 'echo hi',
@@ -132,7 +132,7 @@ describe('shared.code block', () => {
       })
       await articles().publish({ documentId: draft.documentId })
 
-      const [stored] = await publishedBlocks(`code-language-${language}`)
+      const stored = elementAt(await publishedBlocks(`code-language-${language}`), 0)
       expect(stored.language).toBe(language)
     }
   })

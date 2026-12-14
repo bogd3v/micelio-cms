@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@jest/globals'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { elementAt } from './helpers/elements'
 
 // Bogd3v/micelio-cms#535: demo-stacks.yml runs the demo stacks on Docker.
 
@@ -71,9 +72,9 @@ describe('demo-stacks.yml', () => {
     const paths = [...pullRequest.matchAll(/^ {6}- (.+)$/gm)].map((match) => match[1])
     expect(paths).toEqual(PATHS)
     expect(on).toMatch(/^ {2}workflow_dispatch:$/m)
-    const crons = [...on.matchAll(/^ {4}- cron: '([^']+)'$/gm)].map((match) => match[1])
+    const crons = [...on.matchAll(/^ {4}- cron: '([^']+)'$/gm)].map((match) => elementAt(match, 1))
     expect(crons).toHaveLength(1)
-    const [minute, hour, dayOfMonth, month, dayOfWeek] = crons[0].split(' ')
+    const [minute, hour, dayOfMonth, month, dayOfWeek] = elementAt(crons, 0).split(' ')
     expect(dayOfMonth).toBe('*')
     expect(month).toBe('*')
     expect(dayOfWeek).toMatch(/^[0-7]$/)
@@ -122,7 +123,7 @@ describe('demo-stacks.yml', () => {
     expect(workflow).not.toMatch(/\$\{\{[^}]*\bsecrets\./)
     const blocks = [...workflow.matchAll(/^( *)permissions:\n((?:\1 {2}.*\n)+)/gm)]
     expect(blocks.length).toBeGreaterThanOrEqual(2)
-    for (const block of blocks) expect(block[2].trim()).toBe('contents: read')
+    for (const block of blocks) expect(elementAt(block, 2).trim()).toBe('contents: read')
     const checkouts = [
       ...workflow.matchAll(/uses: actions\/checkout@[^\n]*\n(?: {8}with:\n(?: {10}.*\n)+)?/g),
     ]
