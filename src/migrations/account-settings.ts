@@ -1,6 +1,7 @@
 import type { Core } from '@strapi/strapi'
 import { SITE_UID } from '@micelio/strapi-plugin-core/strapi-server'
 import { frontendBaseUrl } from '../utils/frontend-url'
+import { isRecord, memberOf } from '../utils/shape'
 
 const ROLE_UID = 'plugin::users-permissions.role'
 const PERMISSION_UID = 'plugin::users-permissions.permission'
@@ -113,10 +114,7 @@ export function accountEmailTemplates(siteName: string, language: string): Email
  * `defaultLocale` (set before this migration runs), else neutral values.
  */
 async function siteIdentity(strapi: Core.Strapi): Promise<{ name: string; language: string }> {
-  // The host's types do not know the core's attributes.
-  const sites = strapi.documents(SITE_UID as never) as unknown as {
-    findFirst(params: object): Promise<{ defaultLocale?: string; name?: string } | null>
-  }
+  const sites = strapi.documents(SITE_UID)
   const filters = { isDefault: true }
   const any = await sites.findFirst({ filters })
   const language = any?.defaultLocale ?? 'en'
@@ -135,11 +133,13 @@ const USERNAME_PLACEHOLDER = /\s*<%=\s*USER\.username\s*%>/g
  */
 async function removeUsernameFromTemplates(strapi: Core.Strapi): Promise<void> {
   const pluginStore = strapi.store({ type: 'plugin', name: 'users-permissions' })
-  const email = (await pluginStore.get({ key: 'email' })) as EmailTemplates | null
-  if (!email) return
+  const email: unknown = await pluginStore.get({ key: 'email' })
+  if (!email || typeof email !== 'object') return
   let changed = false
-  for (const template of Object.values(email)) {
-    const message = template?.options?.message
+  const templates: unknown[] = Object.values(email)
+  for (const template of templates) {
+    if (!isRecord(template) || !isRecord(template.options)) continue
+    const { message } = template.options
     if (typeof message !== 'string') continue
     const cleaned = message.replace(USERNAME_PLACEHOLDER, '')
     if (cleaned === message) continue
@@ -150,11 +150,6 @@ async function removeUsernameFromTemplates(strapi: Core.Strapi): Promise<void> {
   await pluginStore.set({ key: 'email', value: email })
   strapi.log.info('Removed the unescaped username placeholder from the stored email templates.')
 }
-
-type EmailTemplates = Record<
-  keyof EmailTemplateTexts,
-  { options: Record<string, unknown> & { object: string; message: string } }
->
 
 /** `settingsApplied`: the settings were written in this run; `permissionsGranted`: permissions created in this run. */
 export type AccountSettingsReport = { settingsApplied: boolean; permissionsGranted: number }
@@ -175,23 +170,30 @@ export type AccountSettingsReport = { settingsApplied: boolean; permissionsGrant
  *   `ensureEditorRole`.
  */
 export async function applyAccountSettings(strapi: Core.Strapi): Promise<AccountSettingsReport> {
-  const applied = (await strapi.store.get(MARKER)) as { version?: number } | null
-  const settingsApplied = !applied || (applied.version ?? 0) < VERSION
+  const applied: unknown = await strapi.store.get(MARKER)
+  // `Number` converts a stored value as the comparison with a number did.
+  const version = isRecord(applied) ? applied.version : undefined
+  const settingsApplied = !applied || Number(version ?? 0) < VERSION
 
   if (settingsApplied) {
     const pluginStore = strapi.store({ type: 'plugin', name: 'users-permissions' })
 
-    const advanced = ((await pluginStore.get({ key: 'advanced' })) ?? {}) as object
-    await pluginStore.set({ key: 'advanced', value: { ...advanced, ...advancedSettings() } })
+    const advanced: unknown = await pluginStore.get({ key: 'advanced' })
+    await pluginStore.set({
+      key: 'advanced',
+      value: { ...(typeof advanced === 'object' ? advanced : {}), ...advancedSettings() },
+    })
 
     // users-permissions creates the templates in its own bootstrap, before ours.
-    const email = (await pluginStore.get({ key: 'email' })) as EmailTemplates | null
-    if (email) {
+    const email: unknown = await pluginStore.get({ key: 'email' })
+    if (isRecord(email)) {
       const site = await siteIdentity(strapi)
       const templates = accountEmailTemplates(site.name, site.language)
       for (const [name, template] of Object.entries(templates)) {
-        const current = email[name as keyof EmailTemplates]
-        if (current) current.options = { ...current.options, ...template, from: FROM }
+        const current = email[name]
+        if (!isRecord(current)) continue
+        const options = typeof current.options === 'object' ? current.options : {}
+        current.options = { ...options, ...template, from: FROM }
       }
       await pluginStore.set({ key: 'email', value: email })
     }
@@ -203,16 +205,15 @@ export async function applyAccountSettings(strapi: Core.Strapi): Promise<Account
 
   let permissionsGranted = 0
   for (const type of DELETE_ME_ROLES) {
-    const role = (await strapi.db.query(ROLE_UID).findOne({ where: { type } })) as {
-      id: number
-    } | null
+    const role: unknown = await strapi.db.query(ROLE_UID).findOne({ where: { type } })
     if (!role) continue
+    const roleId = memberOf(role, 'id', ROLE_UID)
     const granted = await strapi.db
       .query(PERMISSION_UID)
-      .count({ where: { role: role.id, action: DELETE_ME_ACTION } })
+      .count({ where: { role: roleId, action: DELETE_ME_ACTION } })
     if (granted > 0) continue
     await strapi.db.query(PERMISSION_UID).create({
-      data: { action: DELETE_ME_ACTION, role: role.id },
+      data: { action: DELETE_ME_ACTION, role: roleId },
     })
     permissionsGranted += 1
   }

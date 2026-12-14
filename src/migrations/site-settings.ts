@@ -2,19 +2,22 @@ import type { Core } from '@strapi/strapi'
 import { SITE_UID } from '@micelio/strapi-plugin-core/strapi-server'
 import { SITE_SETTING_UID } from '../constants/uids'
 import { defaultSiteDocumentId } from '../utils/default-site'
+import { localeCodes, storedDefaultLocale } from '../utils/i18n-locales'
+import { callMethod, localeOf, memberOf } from '../utils/shape'
+
+/** Locales the site settings are translated into. */
+const SITE_LOCALES = ['en', 'es'] as const
 
 interface NeutralSiteSettings {
   description: string
-  defaultLocale: string
+  defaultLocale: (typeof SITE_LOCALES)[number]
 }
 
 const PERMISSION_UID = 'plugin::users-permissions.permission'
+const PERMISSIONS_SERVICE = 'plugin::users-permissions.users-permissions'
 const SITE_SETTING_ACTION_PREFIX = `${SITE_SETTING_UID}.`
 // Marks that the neutral values were written (or not needed) once; afterwards the admin owns them.
 const MARKER = { type: 'core', name: 'migrations', key: 'site-seed' }
-
-/** Locales the site settings are translated into. */
-const SITE_LOCALES = ['en', 'es']
 
 /** Text of a new site, per locale; the admin panel replaces it. */
 const NEUTRAL_TEXT: Record<string, { description: string }> & { en: { description: string } } = {
@@ -31,7 +34,7 @@ const NEUTRAL_TEXT: Record<string, { description: string }> & { en: { descriptio
 export function neutralSiteSettings(locale: string, defaultLocale: string): NeutralSiteSettings {
   return {
     ...(NEUTRAL_TEXT[locale] ?? NEUTRAL_TEXT.en),
-    defaultLocale: SITE_LOCALES.includes(defaultLocale) ? defaultLocale : 'en',
+    defaultLocale: SITE_LOCALES.find((code) => code === defaultLocale) ?? 'en',
   }
 }
 
@@ -55,16 +58,13 @@ export async function seedSiteSettings(strapi: Core.Strapi): Promise<string[]> {
   const documentId = await defaultSiteDocumentId(strapi)
   if (!documentId) return []
 
-  const localesService = strapi.plugin('i18n').service('locales')
-  const defaultLocale: string = await localesService.getDefaultLocale()
-  const otherLocales = ((await localesService.find()) as { code: string }[])
-    .map((locale) => locale.code)
-    .filter((code) => SITE_LOCALES.includes(code) && code !== defaultLocale)
+  // With no default locale the Document Service takes `''` as it takes `null`: a locale not given.
+  const defaultLocale = localeOf((await storedDefaultLocale(strapi)) || null, 'the default locale')
+  const otherLocales = (await localeCodes(strapi)).filter(
+    (code) => SITE_LOCALES.some((locale) => locale === code) && code !== defaultLocale
+  )
 
-  // The host's types do not know the core's attributes.
-  const sites = strapi.documents(SITE_UID as never) as unknown as {
-    update(params: object): Promise<unknown>
-  }
+  const sites = strapi.documents(SITE_UID)
   const locales = [defaultLocale, ...otherLocales]
   for (const locale of locales) {
     // Updating a locale the site does not have yet creates that localization, which needs a name.
@@ -85,15 +85,17 @@ export async function seedSiteSettings(strapi: Core.Strapi): Promise<string[]> {
  * signed-in readers get them. Idempotent. Returns how many were removed.
  */
 export async function revokeSiteSettingPermissions(strapi: Core.Strapi): Promise<number> {
-  const permissions = (await strapi.db.query(PERMISSION_UID).findMany({
+  const permissions: unknown[] = await strapi.db.query(PERMISSION_UID).findMany({
     select: ['id'],
     where: { action: { $startsWith: SITE_SETTING_ACTION_PREFIX } },
-  })) as { id: number }[]
+  })
   if (permissions.length === 0) return 0
 
   await strapi.db.query(PERMISSION_UID).deleteMany({
-    where: { id: { $in: permissions.map((permission) => permission.id) } },
+    where: {
+      id: { $in: permissions.map((permission) => memberOf(permission, 'id', PERMISSION_UID)) },
+    },
   })
-  await strapi.service('plugin::users-permissions.users-permissions').initialize()
+  await callMethod(strapi.service(PERMISSIONS_SERVICE), 'initialize', PERMISSIONS_SERVICE)
   return permissions.length
 }

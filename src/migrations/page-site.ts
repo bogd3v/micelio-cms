@@ -1,12 +1,18 @@
 import type { Core } from '@strapi/strapi'
 import { defaultSiteRelation } from '../utils/default-site'
+import { memberOf, stringOf } from '../utils/shape'
 
 const PAGE_UID = 'api::page.page'
 
-interface PageRow {
-  id: number
-  updatedAt: string
-  site?: { id: number } | null
+/**
+ * The date of a stored `updatedAt`, as `new Date` reads it: a `null` is the epoch.
+ *
+ * @throws `TypeError` when the value is not a date the database answers with.
+ */
+function storedDate(value: unknown): Date {
+  if (value === null) return new Date(0)
+  if (value instanceof Date || typeof value === 'number') return new Date(value)
+  return new Date(stringOf(value, `${PAGE_UID} updatedAt`))
 }
 
 /**
@@ -26,23 +32,25 @@ interface PageRow {
  */
 export async function assignPagesToDefaultSite(strapi: Core.Strapi): Promise<number> {
   const query = strapi.db.query(PAGE_UID)
-  const rows = (await query.findMany({
+  const rows: unknown[] = await query.findMany({
     select: ['id', 'updatedAt'],
     populate: { site: { select: ['id'] } },
-  })) as PageRow[]
-  const orphans = rows.filter((row) => !row.site)
+  })
+  const orphans = rows.filter((row) => !memberOf(row, 'site', PAGE_UID))
   if (orphans.length === 0) return 0
 
   const site = await defaultSiteRelation(strapi)
   const { tableName, attributes } = strapi.db.metadata.get(PAGE_UID)
-  const updatedAtColumn = (attributes.updatedAt as { columnName: string }).columnName
+  const updatedAtColumn = stringOf(memberOf(attributes.updatedAt, 'columnName', PAGE_UID), PAGE_UID)
   for (const row of orphans) {
-    await query.update({ where: { id: row.id }, data: { site } })
+    const id = memberOf(row, 'id', PAGE_UID)
+    const updatedAt = storedDate(memberOf(row, 'updatedAt', PAGE_UID))
+    await query.update({ where: { id }, data: { site } })
     // The database layer stamps `updatedAt` on every update; this one changes no content.
     await strapi.db
       .connection(tableName)
-      .where({ id: row.id })
-      .update({ [updatedAtColumn]: new Date(row.updatedAt) })
+      .where({ id })
+      .update({ [updatedAtColumn]: updatedAt })
   }
   return orphans.length
 }
