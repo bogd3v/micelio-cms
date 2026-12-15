@@ -23,9 +23,18 @@ const migration = require(path.join('..', 'database', 'migrations', MIGRATION_FI
   up(knex: unknown): Promise<void>
 }
 
+/** The columns of a row of `categories` that the tests read. */
+interface CategoryRow {
+  id?: number
+  slug: string
+  locale: string
+  featured: boolean | null
+}
+
 const knex = () => strapi.db.connection
+const categories = () => knex()<CategoryRow>(TABLE)
 const flag = async (slug: string) =>
-  Boolean((await knex()(TABLE).where({ slug }).first('featured')).featured)
+  Boolean((await categories().where({ slug }).first('featured'))!.featured)
 
 /**
  * Makes the database look like the previous release: a `pillar` column the stored schema knows.
@@ -132,14 +141,14 @@ describe('category pillar to featured migration', () => {
       table.boolean('pillar').defaultTo(false)
     })
     // A second locale row of the same document, as only that row carries the flag.
-    const plain = await knex()(TABLE).where({ slug: 'plain' }).first()
+    const plain = (await categories().where({ slug: 'plain' }).first())!
     delete plain.id
     await knex()(TABLE).insert({ ...plain, locale: 'zz', pillar: true })
     await knex().schema.alterTable(TABLE, (table) => table.dropColumn('featured'))
 
     await knex().transaction((trx) => migration.up(trx))
 
-    const rows = await knex()(TABLE).where({ slug: 'plain' }).select('locale', 'featured')
+    const rows = await categories().where({ slug: 'plain' }).select('locale', 'featured')
     expect(rows.length).toBeGreaterThan(1)
     expect(rows.every((row) => Boolean(row.featured))).toBe(true)
   })

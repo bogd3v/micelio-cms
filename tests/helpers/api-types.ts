@@ -15,6 +15,9 @@ export interface ApiComment {
   children?: ApiComment[]
 }
 
+/** The body of a comments list: an array, or `{ data }` once the plugin wraps it. */
+export type ApiCommentList = ApiComment[] | { data: ApiComment[] }
+
 /** A document in a content API list (`data: [...]`). */
 export interface ApiDocument {
   id: number

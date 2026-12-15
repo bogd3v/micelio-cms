@@ -2,7 +2,8 @@ import { describe, it, expect, beforeAll, afterAll } from '@jest/globals'
 import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { getPublicRole, getRole } from './helpers/permissions'
-import type { ApiComment } from './helpers/api-types'
+import type { ApiCommentList } from './helpers/api-types'
+import { reloadPermissions, users, type Answer } from './helpers/typed-reads'
 import { AUTHOR_FILTER_KEYS } from '../src/constants/comments'
 import { findBlockedFilterKey, stripPrivateCommentFields } from '../src/utils/comment-author'
 import { elementAt } from './helpers/elements'
@@ -25,7 +26,7 @@ describe('Comment author emails', () => {
         data: { action: `plugin::comments.client.${action}`, role: publicRole.id },
       })
     }
-    await strapi.service('plugin::users-permissions.users-permissions').initialize()
+    await reloadPermissions()
 
     const draft = await strapi
       .documents(ARTICLE_UID)
@@ -34,7 +35,7 @@ describe('Comment author emails', () => {
     relation = `${ARTICLE_UID}:${draft.documentId}`
 
     const role = await getRole('authenticated')
-    const user = await strapi.plugin('users-permissions').service('user').add({
+    const user = await users().add({
       username: 'commenter',
       email: EMAIL,
       password: 'Sup3r-secret',
@@ -71,10 +72,10 @@ describe('Comment author emails', () => {
     ['the flat list', (relation: string) => `/api/comments/${relation}/flat`],
     ['the hierarchy', (relation: string) => `/api/comments/${relation}`],
   ])('does not return an author email in %s', async (_name, path) => {
-    const res = await http().get(path(relation))
+    const res: Answer<ApiCommentList> = await http().get(path(relation))
     expect(res.status).toBe(200)
     expect(JSON.stringify(res.body)).not.toContain(EMAIL)
-    const comments = (Array.isArray(res.body) ? res.body : res.body.data) as ApiComment[]
+    const comments = Array.isArray(res.body) ? res.body : res.body.data
     // Both authors are still there, only the address is gone.
     expect(comments.map((comment) => comment.author?.name).sort()).toEqual(['Visitor', 'commenter'])
   })

@@ -5,6 +5,7 @@ import { defaultSiteRelation } from '../src/utils/default-site'
 import { plantImages, plantSlider } from './helpers/retired-gallery'
 import { ABOUT_POPULATE, ARTICLE_POPULATE, PAGE_POPULATE } from './helpers/frontend-queries'
 import { elementAt, present } from './helpers/elements'
+import { rowsOf, type Answer } from './helpers/typed-reads'
 
 // `section.gallery` takes `items` (`shared.slide`: a file with its caption and credit) and is
 // allowed in the `blocks` of an article and of the About page as well as in the `sections` of a
@@ -43,7 +44,7 @@ const gallery = (items: number[]) => ({
 })
 
 async function createImage(name: string): Promise<number> {
-  const file = await strapi.db.query('plugin::upload.file').create({
+  const file = await rowsOf<{ id: number }>('plugin::upload.file').create({
     data: {
       name,
       hash: name.replace(/\W/g, '_'),
@@ -78,7 +79,7 @@ const GALLERY_READ = {
 describe('section.gallery with items, in articles, the About page and pages', () => {
   let images: [number, number, number]
   const http = () => request(strapi.server.httpServer)
-  const get = async (path: string, query: Data) =>
+  const get = async <Body>(path: string, query: Data): Promise<Answer<Body>> =>
     http().get(path).set('Authorization', `Bearer ${BUILD_KEY}`).query(query).expect(200)
 
   beforeAll(async () => {
@@ -169,12 +170,14 @@ describe('section.gallery with items, in articles, the About page and pages', ()
     await plantImages(PAGE_UID, 'sections', page.documentId, 0, [images[0], images[1]])
 
     // An article and the About page: the slider and both lists of the gallery answer.
-    const articles = await get('/api/articles', {
+    const articles = await get<{ data: { blocks: ApiBlock[] }[] }>('/api/articles', {
       filters: { slug: { $eq: 'both-shapes' } },
       populate: ARTICLE_POPULATE,
     })
-    const aboutPage = await get('/api/about', { populate: ABOUT_POPULATE })
-    const zones = [articles.body.data[0].blocks, aboutPage.body.data.blocks] as ApiBlock[][]
+    const aboutPage = await get<{ data: { blocks: ApiBlock[] } }>('/api/about', {
+      populate: ABOUT_POPULATE,
+    })
+    const zones = [elementAt(articles.body.data, 0).blocks, aboutPage.body.data.blocks]
     for (const blocks of zones) {
       expect(blocks.map((block) => block.__component)).toEqual(['shared.slider', 'section.gallery'])
       expect(elementAt(blocks, 0).items?.map((item) => [item.file.url, item.caption])).toEqual([
@@ -188,12 +191,12 @@ describe('section.gallery with items, in articles, the About page and pages', ()
       ])
     }
 
-    const pages = await get('/api/pages', {
+    const pages = await get<{ data: { sections: ApiBlock[] }[] }>('/api/pages', {
       filters: { slug: { $eq: 'gallery-page' } },
       locale: 'en',
       populate: PAGE_POPULATE,
     })
-    const section = elementAt(pages.body.data[0].sections as ApiBlock[], 0)
+    const section = elementAt(elementAt(pages.body.data, 0).sections, 0)
     expect(section.__component).toBe('section.gallery')
     expect(section.images?.map((file) => file.url)).toEqual([
       '/uploads/quebrada.png',

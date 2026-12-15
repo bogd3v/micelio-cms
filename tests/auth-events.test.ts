@@ -12,6 +12,15 @@ import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { getRole } from './helpers/permissions'
 import { elementAt } from './helpers/elements'
+import {
+  adminRoles,
+  adminUsers,
+  pluginService,
+  users,
+  type AdminLogin,
+  type Answer,
+  type ErrorBody,
+} from './helpers/typed-reads'
 
 const PASSWORD = 'Sup3r-secret'
 
@@ -19,6 +28,15 @@ interface SentEmail {
   to: string
   html?: string
   text?: string
+}
+/** The body of a sign-in or a registration of users-permissions. */
+interface Session {
+  jwt: string
+  refreshToken?: string
+  user: { id: number; username: string }
+}
+interface Mailer {
+  send(options: SentEmail): Promise<unknown>
 }
 interface Line {
   level: 'info' | 'warn'
@@ -32,7 +50,7 @@ describe('Authentication security events (ASVS V16.3.1)', () => {
   let seen: string[] = []
   let lines: Line[] = []
   let failLogging = false
-  const spies: Array<ReturnType<typeof jest.spyOn>> = []
+  const spies: Array<{ mockRestore(): void }> = []
 
   const http = () => request(strapi.server.httpServer)
   const securityLines = () => lines.filter((l) => l.message.startsWith('security: '))
@@ -44,23 +62,21 @@ describe('Authentication security events (ASVS V16.3.1)', () => {
   }
   const createUser = async (username: string, extra: Record<string, unknown> = {}) => {
     const role = await getRole('authenticated')
-    return strapi
-      .plugin('users-permissions')
-      .service('user')
-      .add({
-        username,
-        email: `${username}@example.com`,
-        password: PASSWORD,
-        provider: 'local',
-        confirmed: true,
-        role: role.id,
-        ...extra,
-      })
+    return users().add({
+      username,
+      email: `${username}@example.com`,
+      password: PASSWORD,
+      provider: 'local',
+      confirmed: true,
+      role: role.id,
+      ...extra,
+    })
   }
+  const mailer = () => pluginService<Mailer>('email', 'email')
 
   beforeAll(async () => {
     await setupStrapi()
-    strapi.plugin('email').service('email').send = async (options: SentEmail) => {
+    mailer().send = async (options: SentEmail) => {
       sent.push(options)
     }
     for (const level of ['info', 'warn'] as const) {
@@ -111,7 +127,7 @@ describe('Authentication security events (ASVS V16.3.1)', () => {
 
   it('logs a successful sign-in with the user id and the answer unchanged', async () => {
     const user = await createUser('signin-ok')
-    const res = await http()
+    const res: Answer<Session> = await http()
       .post('/api/auth/local')
       .send({ identifier: 'signin-ok@example.com', password: PASSWORD })
 
@@ -137,7 +153,7 @@ describe('Authentication security events (ASVS V16.3.1)', () => {
     const wrong = await http()
       .post('/api/auth/local')
       .send({ identifier: 'signin-bad@example.com', password: 'Wrong-pass-1' })
-    const unknown = await http()
+    const unknown: Answer<ErrorBody> = await http()
       .post('/api/auth/local')
       .send({ identifier: 'nobody@example.com', password: 'Wrong-pass-1' })
 
@@ -160,7 +176,7 @@ describe('Authentication security events (ASVS V16.3.1)', () => {
 
   it('logs a blocked account with its own reason', async () => {
     await createUser('signin-blocked', { blocked: true })
-    const res = await http()
+    const res: Answer<ErrorBody> = await http()
       .post('/api/auth/local')
       .send({ identifier: 'signin-blocked@example.com', password: PASSWORD })
       .expect(400)
@@ -174,7 +190,7 @@ describe('Authentication security events (ASVS V16.3.1)', () => {
 
   it('logs registration, email confirmation, password reset requests and completions', async () => {
     sent.length = 0
-    const registered = await http()
+    const registered: Answer<Session> = await http()
       .post('/api/auth/local/register')
       .send({ username: 'flow', email: 'flow@example.com', password: PASSWORD })
       .expect(200)
@@ -185,7 +201,7 @@ describe('Authentication security events (ASVS V16.3.1)', () => {
 
     const token = linkIn(elementAt(sent, 0)).searchParams.get('confirmation')
     lines = []
-    const unconfirmed = await http()
+    const unconfirmed: Answer<ErrorBody> = await http()
       .post('/api/auth/local')
       .send({ identifier: 'flow@example.com', password: PASSWORD })
       .expect(400)
@@ -205,7 +221,7 @@ describe('Authentication security events (ASVS V16.3.1)', () => {
     // A token that confirms nothing is a failure; a second use of the real one too.
     for (const bad of ['a'.repeat(40), token, 'not-a-token']) {
       lines = []
-      const res = await http()
+      const res: Answer<ErrorBody> = await http()
         .post('/api/auth/email-confirmation')
         .send({ confirmation: bad })
         .expect(400)
@@ -238,7 +254,7 @@ describe('Authentication security events (ASVS V16.3.1)', () => {
     lines = []
     const code = linkIn(elementAt(sent, 0)).searchParams.get('code')
     const next = 'An0ther-secret'
-    const reset = await http()
+    const reset: Answer<Session> = await http()
       .post('/api/auth/reset-password')
       .send({ code, password: next, passwordConfirmation: next })
       .expect(200)
@@ -257,7 +273,7 @@ describe('Authentication security events (ASVS V16.3.1)', () => {
     const code = linkIn(elementAt(sent, 0)).searchParams.get('code')
     lines = []
 
-    const wrongCode = await http()
+    const wrongCode: Answer<ErrorBody> = await http()
       .post('/api/auth/reset-password')
       .send({
         code: 'f'.repeat(128),
@@ -316,7 +332,7 @@ describe('Authentication security events (ASVS V16.3.1)', () => {
     strapi.config.set('plugin::users-permissions.jwtManagement', 'refresh')
     try {
       lines = []
-      const res = await http()
+      const res: Answer<Session> = await http()
         .post('/api/auth/local')
         .send({ identifier: 'refresh-mode@example.com', password: PASSWORD })
       expect(res.status).toBe(200)
@@ -333,8 +349,8 @@ describe('Authentication security events (ASVS V16.3.1)', () => {
   })
 
   it('logs an admin panel sign-in and refusal, with the same answers', async () => {
-    const superAdmin = await strapi.service('admin::role').getSuperAdmin()
-    const admin = await strapi.service('admin::user').create({
+    const superAdmin = (await adminRoles().getSuperAdmin())!
+    const admin = await adminUsers().create({
       email: 'panel@example.com',
       firstname: 'Panel',
       password: 'Password123!',
@@ -359,7 +375,7 @@ describe('Authentication security events (ASVS V16.3.1)', () => {
     })
 
     lines = []
-    const ok = await http()
+    const ok: Answer<AdminLogin> = await http()
       .post('/admin/login')
       .send({ email: 'panel@example.com', password: 'Password123!' })
     expect(ok.status).toBe(200)
@@ -373,8 +389,8 @@ describe('Authentication security events (ASVS V16.3.1)', () => {
 
   it('does not change the answers when the log cannot be written', async () => {
     await createUser('log-down')
-    const superAdmin = await strapi.service('admin::role').getSuperAdmin()
-    await strapi.service('admin::user').create({
+    const superAdmin = (await adminRoles().getSuperAdmin())!
+    await adminUsers().create({
       email: 'down@example.com',
       firstname: 'Down',
       password: 'Password123!',
@@ -384,10 +400,10 @@ describe('Authentication security events (ASVS V16.3.1)', () => {
     })
     failLogging = true
 
-    const ok = await http()
+    const ok: Answer<Session> = await http()
       .post('/api/auth/local')
       .send({ identifier: 'log-down@example.com', password: PASSWORD })
-    const bad = await http()
+    const bad: Answer<ErrorBody> = await http()
       .post('/api/auth/local')
       .send({ identifier: 'log-down@example.com', password: 'Wrong-pass-1' })
     const adminOk = await http()
@@ -407,18 +423,18 @@ describe('Authentication security events (ASVS V16.3.1)', () => {
   })
 
   it('logs auth.register.failure when the account is created but the confirmation email fails', async () => {
-    const send = strapi.plugin('email').service('email').send
-    strapi.plugin('email').service('email').send = async () => {
+    const send = mailer().send
+    mailer().send = async () => {
       throw new Error('smtp is down')
     }
     try {
-      const res = await http()
+      const res: Answer<ErrorBody> = await http()
         .post('/api/auth/local/register')
         .send({ username: 'mailfail', email: 'mailfail@example.com', password: PASSWORD })
       expect(res.status).toBe(400)
       expect(res.body.error.message).toBe('Error sending confirmation email')
     } finally {
-      strapi.plugin('email').service('email').send = send
+      mailer().send = send
     }
     expect(
       await strapi.db

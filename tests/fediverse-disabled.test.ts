@@ -2,6 +2,13 @@ import { describe, it, expect, beforeAll, afterAll } from '@jest/globals'
 import type { UID } from '@strapi/strapi'
 import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
+import {
+  pluginService,
+  reloadPermissions,
+  rowsOf,
+  serviceOf,
+  type Answer,
+} from './helpers/typed-reads'
 
 const ARTICLE_UID = 'api::article.article'
 const COMMENT_UID = 'plugin::comments.comment'
@@ -38,12 +45,13 @@ describe('Fediverse federation disabled (FEDIVERSE_ENABLED=false)', () => {
   })
 
   it('registers no permission action, admin page, status check or export section', () => {
-    const actions = strapi.service('admin::permission').actionProvider.keys() as string[]
+    const actions = serviceOf<{ actionProvider: { keys(): string[] } }>(
+      'admin::permission'
+    ).actionProvider.keys()
     expect(actions.filter((action) => action.startsWith('plugin::fediverse.'))).toEqual([])
-    const extensions = strapi.plugin('micelio').service('extensions') as Record<
-      'adminPages' | 'statusChecks' | 'exportSections',
-      () => { id: string }[]
-    >
+    const extensions = pluginService<
+      Record<'adminPages' | 'statusChecks' | 'exportSections', () => { id: string }[]>
+    >('micelio', 'extensions')
     expect(extensions.adminPages().map(({ id }) => id)).not.toContain('fediverse')
     expect(extensions.statusChecks().map(({ id }) => id)).not.toContain('fediverse')
     expect(extensions.exportSections().map(({ id }) => id)).not.toContain('fediverse')
@@ -94,13 +102,13 @@ describe('Fediverse federation disabled (FEDIVERSE_ENABLED=false)', () => {
     await strapi.documents(ARTICLE_UID).publish({ documentId: draft.documentId })
     const relation = `${ARTICLE_UID}:${draft.documentId}`
 
-    const publicRole = await strapi
-      .query('plugin::users-permissions.role')
-      .findOne({ where: { type: 'public' } })
+    const publicRole = (await rowsOf<{ id: number }>('plugin::users-permissions.role').findOne({
+      where: { type: 'public' },
+    }))!
     await strapi.query('plugin::users-permissions.permission').create({
       data: { action: 'plugin::comments.client.findAllFlat', role: publicRole.id },
     })
-    await strapi.service('plugin::users-permissions.users-permissions').initialize()
+    await reloadPermissions()
 
     for (const [content, approvalStatus] of [
       ['visible comment', 'APPROVED'],
@@ -112,11 +120,11 @@ describe('Fediverse federation disabled (FEDIVERSE_ENABLED=false)', () => {
         .create({ data: { content, related: relation, approvalStatus } })
     }
 
-    const res = await request(strapi.server.httpServer)
+    const res: Answer<{ data: { content: string }[] }> = await request(strapi.server.httpServer)
       .get(`/api/comments/${relation}/flat`)
       .expect(200)
 
-    const contents = (res.body.data as { content: string }[]).map((comment) => comment.content)
+    const contents = res.body.data.map((comment) => comment.content)
     expect(contents).toEqual(['visible comment'])
   })
 })

@@ -11,11 +11,25 @@ import {
 import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { getRole } from './helpers/permissions'
-import { elementAt } from './helpers/elements'
+import { elementAt, present } from './helpers/elements'
+import {
+  adminRoles,
+  adminUsers,
+  jwt,
+  users,
+  type AdminLogin,
+  type Answer,
+  type ErrorBody,
+} from './helpers/typed-reads'
 
 const PASSWORD = 'Sup3r-secret'
 const ADMIN_PASSWORD = 'Password123!'
 const NEW_ADMIN_PASSWORD = 'An0ther-Pass1'
+
+/** The body of an admin answer that names the fields it refused. */
+interface FieldErrors {
+  error: { details: { currentPassword?: unknown; email?: unknown } }
+}
 
 interface Line {
   level: 'info' | 'warn'
@@ -28,7 +42,7 @@ describe('Re-authentication, admin and token events (ASVS V16.3.1)', () => {
   let seen: string[] = []
   let lines: Line[] = []
   let failLogging = false
-  const spies: Array<ReturnType<typeof jest.spyOn>> = []
+  const spies: Array<{ mockRestore(): void }> = []
 
   const http = () => request(strapi.server.httpServer)
   const securityLines = () => lines.filter((l) => l.message.startsWith('security: auth.'))
@@ -38,25 +52,21 @@ describe('Re-authentication, admin and token events (ASVS V16.3.1)', () => {
     return elementAt(securityLines(), 0)
   }
   const bearer = (token: string) => ({ Authorization: `Bearer ${token}` })
-  const jwtFor = (user: { id: number }) =>
-    strapi.plugin('users-permissions').service('jwt').issue({ id: user.id })
+  const jwtFor = (user: { id: number }) => jwt().issue({ id: user.id })
   const createUser = async (username: string) => {
     const role = await getRole('authenticated')
-    return strapi
-      .plugin('users-permissions')
-      .service('user')
-      .add({
-        username,
-        email: `${username}@example.com`,
-        password: PASSWORD,
-        provider: 'local',
-        confirmed: true,
-        role: role.id,
-      })
+    return users().add({
+      username,
+      email: `${username}@example.com`,
+      password: PASSWORD,
+      provider: 'local',
+      confirmed: true,
+      role: role.id,
+    })
   }
   const createAdmin = async (name: string, extra: Record<string, unknown> = {}) => {
-    const superAdmin = await strapi.service('admin::role').getSuperAdmin()
-    return strapi.service('admin::user').create({
+    const superAdmin = (await adminRoles().getSuperAdmin())!
+    return adminUsers().create({
       email: `${name}@example.com`,
       firstname: name,
       password: ADMIN_PASSWORD,
@@ -68,7 +78,7 @@ describe('Re-authentication, admin and token events (ASVS V16.3.1)', () => {
   }
   /** Signs in as an admin: the access token and the refresh cookie pair (`name=value`). */
   const adminSession = async (name: string) => {
-    const res = await http()
+    const res: Answer<AdminLogin> = await http()
       .post('/admin/login')
       .send({ email: `${name}@example.com`, password: ADMIN_PASSWORD })
       .expect(200)
@@ -79,7 +89,7 @@ describe('Re-authentication, admin and token events (ASVS V16.3.1)', () => {
     )
     const cookie = elementAt(setCookie.split(';'), 0)
     lines = []
-    return { token: res.body.data.token as string, cookie }
+    return { token: present(res.body.data.token, 'the admin token'), cookie }
   }
 
   beforeAll(async () => {
@@ -147,7 +157,7 @@ describe('Re-authentication, admin and token events (ASVS V16.3.1)', () => {
     it('logs a wrong current password, a rejected new password and a change', async () => {
       const user = await createUser('pw-change')
 
-      const wrong = await change(user, {
+      const wrong: Answer<ErrorBody> = await change(user, {
         currentPassword: 'Wrong-pass-1',
         password: 'An0ther-secret',
         passwordConfirmation: 'An0ther-secret',
@@ -175,7 +185,7 @@ describe('Re-authentication, admin and token events (ASVS V16.3.1)', () => {
       expect(only().meta).not.toHaveProperty('reason')
 
       lines = []
-      const ok = await change(user, {
+      const ok: Answer<{ jwt: string }> = await change(user, {
         currentPassword: PASSWORD,
         password: 'An0ther-secret',
         passwordConfirmation: 'An0ther-secret',
@@ -202,7 +212,7 @@ describe('Re-authentication, admin and token events (ASVS V16.3.1)', () => {
 
       for (const body of [{ password: 'Wrong-pass-1' }, {}]) {
         lines = []
-        const res = await destroy(body).expect(400)
+        const res: Answer<ErrorBody> = await destroy(body).expect(400)
         expect(res.body.error.message).toBe('Invalid password')
         expect(only()).toMatchObject({
           level: 'warn',
@@ -282,7 +292,10 @@ describe('Re-authentication, admin and token events (ASVS V16.3.1)', () => {
       expect(only().meta).not.toHaveProperty('reason')
 
       lines = []
-      const ok = await reset('reset-code-0123456789', NEW_ADMIN_PASSWORD).expect(200)
+      const ok: Answer<AdminLogin> = await reset(
+        'reset-code-0123456789',
+        NEW_ADMIN_PASSWORD
+      ).expect(200)
       expect(ok.body.data.token).toEqual(expect.any(String))
       expect(only()).toMatchObject({
         level: 'info',
@@ -291,8 +304,8 @@ describe('Re-authentication, admin and token events (ASVS V16.3.1)', () => {
     })
 
     it('logs a refused and a completed registration', async () => {
-      const superAdmin = await strapi.service('admin::role').getSuperAdmin()
-      const invited = await strapi.service('admin::user').create({
+      const superAdmin = (await adminRoles().getSuperAdmin())!
+      const invited = await adminUsers().create({
         email: 'invited@example.com',
         firstname: 'Invited',
         isActive: false,
@@ -337,11 +350,11 @@ describe('Re-authentication, admin and token events (ASVS V16.3.1)', () => {
       await createAdmin('renew')
       const { cookie } = await adminSession('renew')
 
-      const missing = await http().post('/admin/access-token').expect(401)
+      const missing: Answer<ErrorBody> = await http().post('/admin/access-token').expect(401)
       expect(missing.body.error.message).toBe('Missing refresh token')
       expect(securityLines()).toHaveLength(0)
 
-      const bad = await http()
+      const bad: Answer<ErrorBody> = await http()
         .post('/admin/access-token')
         .set('Cookie', 'strapi_admin_refresh=garbage-token')
         .expect(401)
@@ -356,7 +369,10 @@ describe('Re-authentication, admin and token events (ASVS V16.3.1)', () => {
       })
 
       lines = []
-      const ok = await http().post('/admin/access-token').set('Cookie', cookie).expect(200)
+      const ok: Answer<AdminLogin> = await http()
+        .post('/admin/access-token')
+        .set('Cookie', cookie)
+        .expect(200)
       expect(ok.body.data.token).toEqual(expect.any(String))
       expect(only()).toMatchObject({
         level: 'info',
@@ -372,7 +388,7 @@ describe('Re-authentication, admin and token events (ASVS V16.3.1)', () => {
       await update({ firstname: 'Renamed' }).expect(200)
       expect(securityLines()).toHaveLength(0)
 
-      const wrong = await update({
+      const wrong: Answer<FieldErrors> = await update({
         currentPassword: 'Wrong-pass-1',
         password: NEW_ADMIN_PASSWORD,
       }).expect(400)
@@ -396,8 +412,8 @@ describe('Re-authentication, admin and token events (ASVS V16.3.1)', () => {
     })
 
     it('logs a refused invitation lookup, and nothing for a valid one', async () => {
-      const superAdmin = await strapi.service('admin::role').getSuperAdmin()
-      await strapi.service('admin::user').create({
+      const superAdmin = (await adminRoles().getSuperAdmin())!
+      await adminUsers().create({
         email: 'lookup@example.com',
         firstname: 'Lookup',
         isActive: false,
@@ -405,7 +421,7 @@ describe('Re-authentication, admin and token events (ASVS V16.3.1)', () => {
         roles: [superAdmin.id],
       })
 
-      const bad = await http()
+      const bad: Answer<ErrorBody> = await http()
         .get('/admin/registration-info?registrationToken=invite-unknown-0000000')
         .expect(400)
       expect(bad.body.error.message).toBe('Invalid registrationToken')
@@ -419,7 +435,7 @@ describe('Re-authentication, admin and token events (ASVS V16.3.1)', () => {
       })
 
       lines = []
-      const ok = await http()
+      const ok: Answer<{ data: { email: string } }> = await http()
         .get('/admin/registration-info?registrationToken=invite-lookup-0123456789')
         .expect(200)
       expect(ok.body.data.email).toBe('lookup@example.com')
@@ -437,7 +453,7 @@ describe('Re-authentication, admin and token events (ASVS V16.3.1)', () => {
       expect(securityLines()).toHaveLength(0)
 
       // A taken email, after a correct current password.
-      const taken = await update({
+      const taken: Answer<FieldErrors> = await update({
         currentPassword: ADMIN_PASSWORD,
         password: NEW_ADMIN_PASSWORD,
         email: 'profile-taken@example.com',

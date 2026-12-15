@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from '@jest/globals'
 import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { ensureEditorRole } from '../src/migrations/editor-role'
+import { jwt as jwtService, rowsOf, users, type Answer } from './helpers/typed-reads'
 
 const ROLE_UID = 'plugin::users-permissions.role'
 const PERMISSION_UID = 'plugin::users-permissions.permission'
@@ -11,13 +12,13 @@ describe('Editor role migration', () => {
 
   const http = () => request(strapi.server.httpServer)
   const actionsOf = async (roleId: number) =>
-    (await strapi.query(PERMISSION_UID).findMany({ where: { role: roleId } }))
+    (await rowsOf<{ action: string }>(PERMISSION_UID).findMany({ where: { role: roleId } }))
       .map((permission) => permission.action)
       .sort()
 
   beforeAll(async () => {
     await setupStrapi()
-    role = await strapi.query(ROLE_UID).findOne({ where: { type: 'editor' } })
+    role = (await rowsOf<{ id: number }>(ROLE_UID).findOne({ where: { type: 'editor' } }))!
   })
 
   afterAll(async () => {
@@ -68,7 +69,7 @@ describe('Editor role migration', () => {
     let jwt: string
 
     beforeAll(async () => {
-      const user = await strapi.plugin('users-permissions').service('user').add({
+      const user = await users().add({
         username: 'editor',
         email: 'editor@example.com',
         password: 'Password123!',
@@ -76,13 +77,13 @@ describe('Editor role migration', () => {
         confirmed: true,
         role: role.id,
       })
-      jwt = strapi.plugin('users-permissions').service('jwt').issue({ id: user.id })
+      jwt = jwtService().issue({ id: user.id })
     })
 
     // `populate=role` also needs `users-permissions.role.find`, which would
     // list every role on /api/users-permissions/roles; that is left to #52.
     it('reads its own user', async () => {
-      const res = await http()
+      const res: Answer<{ username: string }> = await http()
         .get('/api/users/me')
         .set({ Authorization: `Bearer ${jwt}` })
         .expect(200)
