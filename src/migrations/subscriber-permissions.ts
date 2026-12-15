@@ -1,6 +1,9 @@
 import type { Core } from '@strapi/strapi'
+import { callMethod } from '../utils/shape'
+import { fieldOf } from './stored-value'
 
 const PERMISSION_UID = 'plugin::users-permissions.permission'
+const PERMISSIONS_SERVICE = 'plugin::users-permissions.users-permissions'
 const SUBSCRIBER_ACTION_PREFIX = 'api::subscriber.subscriber.'
 
 /**
@@ -11,15 +14,17 @@ const SUBSCRIBER_ACTION_PREFIX = 'api::subscriber.subscriber.'
  * Returns how many permissions were removed.
  */
 export async function revokeSubscriberPermissions(strapi: Core.Strapi): Promise<number> {
-  const permissions = (await strapi.db.query(PERMISSION_UID).findMany({
+  const permissions: unknown[] = await strapi.db.query(PERMISSION_UID).findMany({
     select: ['id'],
     where: { action: { $startsWith: SUBSCRIBER_ACTION_PREFIX } },
-  })) as { id: number }[]
+  })
   if (permissions.length === 0) return 0
 
   await strapi.db.query(PERMISSION_UID).deleteMany({
-    where: { id: { $in: permissions.map((permission) => permission.id) } },
+    where: {
+      id: { $in: permissions.map((permission) => fieldOf(permission, 'id', PERMISSION_UID)) },
+    },
   })
-  await strapi.service('plugin::users-permissions.users-permissions').initialize()
+  await callMethod(strapi.service(PERMISSIONS_SERVICE), 'initialize', PERMISSIONS_SERVICE)
   return permissions.length
 }

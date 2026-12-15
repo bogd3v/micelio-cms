@@ -1,4 +1,5 @@
 import type { Core } from '@strapi/strapi'
+import { fieldOf } from './stored-value'
 
 const ROLE_UID = 'plugin::users-permissions.role'
 const PERMISSION_UID = 'plugin::users-permissions.permission'
@@ -12,20 +13,21 @@ const ACTIONS = ['plugin::micelio.tag.find', 'plugin::micelio.tag.findOne']
  * created. Returns how many were created.
  */
 export async function grantPublicTagPermissions(strapi: Core.Strapi): Promise<number> {
-  const role = (await strapi.db.query(ROLE_UID).findOne({ where: { type: 'public' } })) as {
-    id: number
-  } | null
+  const role: unknown = await strapi.db.query(ROLE_UID).findOne({ where: { type: 'public' } })
   if (!role) return 0
+  const roleId = fieldOf(role, 'id', ROLE_UID)
 
-  const existing = (await strapi.db.query(PERMISSION_UID).findMany({
+  const existing: unknown[] = await strapi.db.query(PERMISSION_UID).findMany({
     select: ['action'],
-    where: { role: role.id, action: { $in: ACTIONS } },
-  })) as { action: string }[]
-  const granted = new Set(existing.map((permission) => permission.action))
+    where: { role: roleId, action: { $in: ACTIONS } },
+  })
+  const granted = new Set(
+    existing.map((permission) => fieldOf(permission, 'action', PERMISSION_UID))
+  )
   const missing = ACTIONS.filter((action) => !granted.has(action))
 
   for (const action of missing) {
-    await strapi.db.query(PERMISSION_UID).create({ data: { action, role: role.id } })
+    await strapi.db.query(PERMISSION_UID).create({ data: { action, role: roleId } })
   }
   return missing.length
 }

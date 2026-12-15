@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Core } from '@strapi/strapi'
+import { fieldOf } from './stored-value'
 
 const BATCH_SIZE = 100
 
@@ -41,30 +42,28 @@ const ITEM_UIDS = [
   'shared.table-row',
 ]
 
-/** What the migration reads of a component row. */
-interface IdRow {
-  id: number
-}
-
 /** Fills `field` on every row of `uid` that has none, and returns how many it filled. */
 async function fillField(strapi: Core.Strapi, uid: string, field: string): Promise<number> {
   const query = strapi.db.query(uid)
   let filled = 0
-  let lastId = 0
+  let lastId: unknown = 0
 
   for (;;) {
-    const rows = (await query.findMany({
+    const rows: unknown[] = await query.findMany({
       select: ['id'],
       where: { id: { $gt: lastId }, $or: [{ [field]: null }, { [field]: '' }] },
       orderBy: { id: 'asc' },
       limit: BATCH_SIZE,
-    })) as IdRow[]
+    })
     const last = rows[rows.length - 1]
     if (!last) return filled
-    lastId = last.id
+    lastId = fieldOf(last, 'id', uid)
 
     for (const row of rows) {
-      await query.update({ where: { id: row.id }, data: { [field]: randomUUID() } })
+      await query.update({
+        where: { id: fieldOf(row, 'id', uid) },
+        data: { [field]: randomUUID() },
+      })
       filled += 1
     }
   }

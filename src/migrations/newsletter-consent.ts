@@ -1,12 +1,8 @@
 import type { Core } from '@strapi/strapi'
+import { fieldOf } from './stored-value'
 
 const NEWSLETTER_UID = 'section.newsletter'
 const BATCH_SIZE = 100
-
-/** What the migration reads of a component row. */
-interface NewsletterRow {
-  id: number
-}
 
 /**
  * Reports each stored `section.newsletter` entry (drafts and published
@@ -21,22 +17,24 @@ interface NewsletterRow {
 export async function reportNewsletterConsent(strapi: Core.Strapi): Promise<number[]> {
   const query = strapi.db.query(NEWSLETTER_UID)
   const missing: number[] = []
-  let lastId = 0
+  let lastId: unknown = 0
 
   for (;;) {
-    const rows = (await query.findMany({
+    const rows: unknown[] = await query.findMany({
       select: ['id'],
       where: { id: { $gt: lastId }, $or: [{ consentText: null }, { consentText: '' }] },
       orderBy: { id: 'asc' },
       limit: BATCH_SIZE,
-    })) as NewsletterRow[]
+    })
     const last = rows[rows.length - 1]
     if (!last) return missing
-    lastId = last.id
+    lastId = fieldOf(last, 'id', NEWSLETTER_UID)
 
     for (const row of rows) {
-      strapi.log.warn(`[newsletter] entry ${row.id} has no consentText`)
-      missing.push(row.id)
+      // Component ids are integers, so `Number` gives back what is stored.
+      const id = Number(fieldOf(row, 'id', NEWSLETTER_UID))
+      strapi.log.warn(`[newsletter] entry ${id} has no consentText`)
+      missing.push(id)
     }
   }
 }

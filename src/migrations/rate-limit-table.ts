@@ -1,6 +1,7 @@
 import type { Core } from '@strapi/strapi'
 import { RATE_LIMIT_TABLE } from '../constants/rate-limit'
 import type { RateLimitConfig } from '../types/rate-limit'
+import { fieldOf } from './stored-value'
 
 /**
  * Creates the table of the database rate limit store, with the columns
@@ -29,7 +30,7 @@ export async function ensureRateLimitTable(strapi: Core.Strapi): Promise<boolean
       )`
     )
   } catch (error) {
-    const code = (error as { code?: string }).code
+    const code = fieldOf(error, 'code', 'what creating the rate limit table threw')
     if (code !== '42P07' && code !== '23505') throw error
     return false
   }

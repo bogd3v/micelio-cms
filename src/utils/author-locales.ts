@@ -9,11 +9,11 @@ import type { Core } from '@strapi/strapi'
 import { errors } from '@strapi/utils'
 import { AUTHOR_UID } from '../constants/uids'
 
-/** The fields every localization of an author shares. */
+/** The fields every localization of an author shares, copied as they are stored. */
 export interface AuthorBase {
-  name?: string | null
-  email?: string | null
-  avatar?: { id: number } | null
+  name?: unknown
+  email?: unknown
+  avatar?: { id: unknown } | null
 }
 
 type AnyData = Record<string, unknown>
@@ -35,7 +35,7 @@ export async function configuredLocales(strapi: Core.Strapi): Promise<string[]> 
  */
 export async function createMissingAuthorLocales(
   strapi: Core.Strapi,
-  documentId: string,
+  documentId: unknown,
   base: AuthorBase,
   existing: string[],
   locales: string[]

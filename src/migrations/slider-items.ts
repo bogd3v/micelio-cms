@@ -1,14 +1,9 @@
 import type { Core } from '@strapi/strapi'
+import { fieldOf } from './stored-value'
 
 const SLIDER_UID = 'shared.slider'
 const SLIDE_UID = 'shared.slide'
 const BATCH_SIZE = 50
-
-interface SliderRow {
-  id: number
-  files?: { id: number }[] | null
-  items?: { id: number }[] | null
-}
 
 /**
  * Copies each slider's legacy `files` into `items`, one slide per image in
@@ -20,32 +15,36 @@ interface SliderRow {
 export async function migrateSliderItems(strapi: Core.Strapi): Promise<number> {
   const sliders = strapi.db.query(SLIDER_UID)
   let migrated = 0
-  let lastId = 0
+  let lastId: unknown = 0
 
   for (;;) {
-    const rows = (await sliders.findMany({
+    const rows: unknown[] = await sliders.findMany({
       select: ['id'],
       where: { id: { $gt: lastId } },
       populate: { files: { select: ['id'] }, items: { select: ['id'] } },
       orderBy: { id: 'asc' },
       limit: BATCH_SIZE,
-    })) as SliderRow[]
+    })
     const last = rows[rows.length - 1]
     if (!last) return migrated
-    lastId = last.id
+    lastId = fieldOf(last, 'id', SLIDER_UID)
 
     for (const row of rows) {
-      if ((row.items?.length ?? 0) > 0 || !row.files?.length) continue
+      const items = fieldOf(row, 'items', SLIDER_UID)
+      const files = fieldOf(row, 'files', SLIDER_UID)
+      if (Array.isArray(items) && items.length > 0) continue
+      if (!Array.isArray(files) || files.length === 0) continue
 
-      const slides: { id: number }[] = []
-      for (const file of row.files) {
-        slides.push(await strapi.db.query(SLIDE_UID).create({ data: { file: file.id } }))
+      const slides: unknown[] = []
+      for (const file of files) {
+        const data = { file: fieldOf(file, 'id', SLIDER_UID) }
+        slides.push(await strapi.db.query(SLIDE_UID).create({ data }))
       }
       await sliders.update({
-        where: { id: row.id },
+        where: { id: fieldOf(row, 'id', SLIDER_UID) },
         data: {
-          items: slides.map(({ id }) => ({
-            id,
+          items: slides.map((slide) => ({
+            id: fieldOf(slide, 'id', SLIDE_UID),
             __pivot: { field: 'items', component_type: SLIDE_UID },
           })),
         },

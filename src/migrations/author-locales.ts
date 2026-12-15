@@ -5,6 +5,8 @@ import {
   createMissingAuthorLocales,
   type AuthorBase,
 } from '../utils/author-locales'
+import { isRecord } from '../utils/shape'
+import { fieldOf, textOf } from './stored-value'
 
 /** What `ensureAuthorLocales` changed in one run. */
 export interface AuthorLocalesReport {
@@ -13,8 +15,6 @@ export interface AuthorLocalesReport {
   /** Article-to-author links moved to the author's row in the article's locale. */
   relinked: number
 }
-
-type AuthorRow = AuthorBase & { documentId: string; locale: string | null }
 
 /**
  * Authors became localized (only `bio` differs per language). Makes sure
@@ -29,22 +29,26 @@ export async function ensureAuthorLocales(strapi: Core.Strapi): Promise<AuthorLo
   const locales = await configuredLocales(strapi)
   if (locales.length === 0) return report
 
-  const rows = (await strapi.db.query(AUTHOR_UID).findMany({
+  const rows: unknown[] = await strapi.db.query(AUTHOR_UID).findMany({
     populate: ['avatar'],
     orderBy: { id: 'asc' },
-  })) as AuthorRow[]
-  const byDocument = new Map<string, [AuthorRow, ...AuthorRow[]]>()
+  })
+  // Keyed by the `documentId` as stored, a row without one included.
+  const byDocument = new Map<unknown, [unknown, ...unknown[]]>()
   for (const row of rows) {
-    const group = byDocument.get(row.documentId)
-    byDocument.set(row.documentId, group ? [...group, row] : [row])
+    const documentId = fieldOf(row, 'documentId', AUTHOR_UID)
+    const group = byDocument.get(documentId)
+    byDocument.set(documentId, group ? [...group, row] : [row])
   }
 
   for (const [documentId, localizations] of byDocument) {
-    const existing = localizations.map((row) => row.locale).filter((l): l is string => !!l)
+    const existing = localizations
+      .map((row) => fieldOf(row, 'locale', AUTHOR_UID))
+      .filter((l): l is string => typeof l === 'string' && l !== '')
     report.created += await createMissingAuthorLocales(
       strapi,
       documentId,
-      localizations[0],
+      authorBaseOf(localizations[0]),
       existing,
       locales
     )
@@ -54,50 +58,57 @@ export async function ensureAuthorLocales(strapi: Core.Strapi): Promise<AuthorLo
   return report
 }
 
+/** What a localization copies from the row, as it is stored. */
+function authorBaseOf(row: unknown): AuthorBase {
+  const avatar = fieldOf(row, 'avatar', AUTHOR_UID)
+  return {
+    name: fieldOf(row, 'name', AUTHOR_UID),
+    email: fieldOf(row, 'email', AUTHOR_UID),
+    avatar: isRecord(avatar) ? { id: avatar.id } : null,
+  }
+}
+
 /** Moves each article's author link to the same author document in the article's locale. */
 async function relinkArticleAuthors(strapi: Core.Strapi): Promise<number> {
-  const link = (
-    strapi.db.metadata.get(ARTICLE_UID).attributes.author as unknown as {
-      joinTable: {
-        name: string
-        joinColumn: { name: string }
-        inverseJoinColumn: { name: string }
-      }
-    }
-  ).joinTable
+  const relation: unknown = strapi.db.metadata.get(ARTICLE_UID).attributes.author
+  const joinTable = fieldOf(relation, 'joinTable', ARTICLE_UID)
+  const link = textOf(fieldOf(joinTable, 'name', ARTICLE_UID))
+  const columnOf = (key: string): string =>
+    textOf(fieldOf(fieldOf(joinTable, key, ARTICLE_UID), 'name', ARTICLE_UID))
   const articles = strapi.db.metadata.get(ARTICLE_UID).tableName
   const authors = strapi.db.metadata.get(AUTHOR_UID).tableName
   const knex = strapi.db.connection
-  const documentIdColumn =
-    (
-      strapi.db.metadata.get(AUTHOR_UID).attributes.documentId as
-        { columnName?: string } | undefined
-    )?.columnName ?? 'document_id'
-  const articleColumn = link.joinColumn.name
-  const authorColumn = link.inverseJoinColumn.name
+  const attribute: unknown = strapi.db.metadata.get(AUTHOR_UID).attributes.documentId
+  const documentIdColumn = textOf(
+    (isRecord(attribute) ? attribute.columnName : undefined) ?? 'document_id'
+  )
+  const articleColumn = columnOf('joinColumn')
+  const authorColumn = columnOf('inverseJoinColumn')
 
   // Links whose author is in another locale than the article.
-  const mismatched = (await knex(link.name)
-    .join(articles, `${articles}.id`, `${link.name}.${articleColumn}`)
-    .join(authors, `${authors}.id`, `${link.name}.${authorColumn}`)
+  const mismatched: unknown[] = await knex(link)
+    .join(articles, `${articles}.id`, `${link}.${articleColumn}`)
+    .join(authors, `${authors}.id`, `${link}.${authorColumn}`)
     .whereNotNull(`${articles}.locale`)
     .whereNotNull(`${authors}.locale`)
     .whereRaw('?? <> ??', [`${articles}.locale`, `${authors}.locale`])
     .select({
-      linkId: `${link.name}.id`,
+      linkId: `${link}.id`,
       documentId: `${authors}.${documentIdColumn}`,
       locale: `${articles}.locale`,
-    })) as { linkId: number; documentId: string; locale: string }[]
+    })
 
   let relinked = 0
-  for (const { linkId, documentId, locale } of mismatched) {
-    const target = (await knex(authors)
+  for (const row of mismatched) {
+    const documentId = fieldOf(row, 'documentId', link)
+    const locale = fieldOf(row, 'locale', link)
+    const target: unknown = await knex(authors)
       .where({ [documentIdColumn]: documentId, locale })
-      .first('id')) as { id: number } | undefined
+      .first('id')
     if (!target) continue
-    await knex(link.name)
-      .where({ id: linkId })
-      .update({ [authorColumn]: target.id })
+    await knex(link)
+      .where({ id: fieldOf(row, 'linkId', link) })
+      .update({ [authorColumn]: fieldOf(target, 'id', AUTHOR_UID) })
     relinked += 1
   }
   return relinked

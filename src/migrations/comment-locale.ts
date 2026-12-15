@@ -1,4 +1,5 @@
 import type { Core } from '@strapi/strapi'
+import { storedDefaultLocale } from '../utils/i18n-locales'
 
 const COMMENT_UID = 'plugin::comments.comment'
 const ARTICLE_RELATION_PREFIX = 'api::article.article:'
@@ -11,7 +12,7 @@ const ARTICLE_RELATION_PREFIX = 'api::article.article:'
  * have a locale are left alone.
  */
 export async function backfillCommentLocale(strapi: Core.Strapi): Promise<number> {
-  const locale = (await strapi.plugin('i18n').service('locales').getDefaultLocale()) as string
+  const locale = await storedDefaultLocale(strapi)
   const { count } = await strapi.db.query(COMMENT_UID).updateMany({
     where: { related: { $startsWith: ARTICLE_RELATION_PREFIX }, locale: { $null: true } },
     data: { locale },
