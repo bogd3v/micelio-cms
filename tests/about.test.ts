@@ -5,6 +5,7 @@ import type { Modules } from '@strapi/strapi'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { setPublicPermissions } from './helpers/permissions'
 import { elementAt } from './helpers/elements'
+import type { Answer } from './helpers/typed-reads'
 
 const ABOUT = 'api::about.about'
 
@@ -23,6 +24,20 @@ const POPULATE = {
     },
   },
 }
+
+/** What the response test reads of each block of `BLOCKS`, in their order. */
+type FieldCard = [
+  { __component: string; facts: unknown[]; links: { variant: string }[] },
+  { __component: string },
+  { __component: string; topics: unknown[] },
+  {
+    __component: string
+    projects: [{ facts: unknown[]; stack: unknown[]; links: unknown[] }]
+  },
+  { __component: string; principles: unknown[] },
+  { __component: string; guide: [{ text: string }] },
+  { __component: string; fediverseLink: unknown; socials: unknown[] },
+]
 
 // Typed as the document's input so string literals keep their enum types.
 const BLOCKS: AboutBlocks = [
@@ -118,7 +133,7 @@ describe('About field card', () => {
   })
 
   it('exposes every field card block with its nested components', async () => {
-    const res = await request(strapi.server.httpServer)
+    const res: Answer<{ data: { blocks: FieldCard } }> = await request(strapi.server.httpServer)
       .get(`/api/about?${qs.stringify({ populate: POPULATE })}`)
       .expect(200)
 

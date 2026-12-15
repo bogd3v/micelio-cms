@@ -12,6 +12,7 @@ import { REUSABLE_BLOCK_UID, SITE_UID } from '@micelio/strapi-plugin-core/strapi
 import { defaultSiteRelation } from '../../src/utils/default-site'
 import { plantImages, plantSlider } from './retired-gallery'
 import { plantRetiredRichText } from './retired-rich-text'
+import { adminUsers, pluginService, rowsOf } from './typed-reads'
 
 const ABOUT_UID = 'api::about.about'
 const GLOBAL_UID = 'api::global.global'
@@ -37,8 +38,10 @@ async function publishedReusableBlock(): Promise<{ documentId: string }> {
       blocks: [{ __component: 'section.cta', title: 'Reused' }],
     },
   })
-  const role = await strapi.db.query('admin::role').findOne({ where: { code: SUPER_ADMIN } })
-  const admin = await strapi.service('admin::user').create({
+  const role = (await rowsOf<{ id: number }>('admin::role').findOne({
+    where: { code: SUPER_ADMIN },
+  }))!
+  const admin = await adminUsers().create({
     email: 'fields-reusable@example.test',
     firstname: 'Fields',
     lastname: 'Reusable',
@@ -46,15 +49,15 @@ async function publishedReusableBlock(): Promise<{ documentId: string }> {
     roles: [role.id],
   })
   for (const to of ['in_review', 'published']) {
-    await strapi
-      .plugin('micelio')
-      .service('transitions')
-      .perform({
-        uid: REUSABLE_BLOCK_UID,
-        documentId: block.documentId,
-        to,
-        actor: { kind: 'user', id: admin.id, roles: [SUPER_ADMIN] },
-      })
+    await pluginService<{ perform(transition: object): Promise<unknown> }>(
+      'micelio',
+      'transitions'
+    ).perform({
+      uid: REUSABLE_BLOCK_UID,
+      documentId: block.documentId,
+      to,
+      actor: { kind: 'user', id: admin.id, roles: [SUPER_ADMIN] },
+    })
   }
   return block
 }
@@ -261,13 +264,11 @@ export async function seedSite(
   await documents(PAGE_UID).publish({ documentId: page.documentId, locale: 'es' })
   // The Document Service refuses `section.rich-text` since #445, and the component stays in the zone
   // (and in `PAGE_SECTIONS`) for one release: store it in the English versions as an old release did.
-  const draft = (await (
+  const draft = await (
     strapi.documents(PAGE_UID as never) as unknown as {
       findOne(params: Data): Promise<{ sections: { body?: string }[] }>
     }
-  ).findOne({ documentId: page.documentId, locale: 'en', populate: { sections: true } })) as {
-    sections: { body?: string }[]
-  }
+  ).findOne({ documentId: page.documentId, locale: 'en', populate: { sections: true } })
   await plantRetiredRichText(
     page.documentId,
     draft.sections.findIndex((section) => section.body === RETIRED_PLACEHOLDER),

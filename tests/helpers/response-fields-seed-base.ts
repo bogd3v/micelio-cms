@@ -2,6 +2,8 @@
 // docs/security/response-fields.md): the Document Service without generated
 // types, a file row with every column filled, and the data several records share.
 
+import { rowsOf } from './typed-reads'
+
 const FILE_UID = 'plugin::upload.file'
 
 /** Values of the seed that the suites refer to. */
@@ -26,12 +28,11 @@ export interface Documents {
   findFirst(): Promise<{ documentId: string } | null>
 }
 
-export const documents = (uid: string): Documents =>
-  strapi.documents(uid as never) as unknown as Documents
+export const documents = (uid: string): Documents => strapi.documents(uid as never)
 
 /** Creates a file row with every column of `plugin::upload.file` filled. */
 export async function createImage(name: string, ext = '.png', mime = 'image/png'): Promise<number> {
-  const row = await strapi.db.query(FILE_UID).create({
+  const row = await rowsOf<{ id: number }>(FILE_UID).create({
     data: {
       name,
       alternativeText: `Alt of ${name}`,
@@ -62,7 +63,7 @@ export async function createImage(name: string, ext = '.png', mime = 'image/png'
       provider_metadata: { note: 'provider-note' },
     },
   })
-  return row.id as number
+  return row.id
 }
 
 /** An image credit with every field filled. */

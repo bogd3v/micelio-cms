@@ -1,5 +1,12 @@
-async function getRole(type: string) {
-  return strapi.query('plugin::users-permissions.role').findOne({ where: { type } })
+import { reloadPermissions, rowsOf } from './typed-reads'
+
+interface Role {
+  id: number
+}
+
+/** The role of `type`, typed as found: the suites ask for the ones the boot creates. */
+async function getRole(type: string): Promise<Role> {
+  return (await rowsOf<Role>('plugin::users-permissions.role').findOne({ where: { type } }))!
 }
 
 async function getPublicRole() {
@@ -23,7 +30,7 @@ async function setRolePermissions(roleType: string, contentType: string, actions
   }
 
   const permissionQueries = actions.map((action) =>
-    strapi.query('plugin::users-permissions.permission').create({
+    rowsOf('plugin::users-permissions.permission').create({
       data: {
         action: `${uidOf(contentType)}.${action}`,
         role: role.id,
@@ -34,7 +41,7 @@ async function setRolePermissions(roleType: string, contentType: string, actions
   await Promise.all(permissionQueries)
 
   // Reload the users-permissions cache so new permissions take effect immediately
-  await strapi.service('plugin::users-permissions.users-permissions').initialize()
+  await reloadPermissions()
 }
 
 async function setPublicPermissions(contentType: string, actions: string[]) {

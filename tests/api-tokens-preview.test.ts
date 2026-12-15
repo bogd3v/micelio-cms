@@ -10,6 +10,7 @@ import {
   FRONTEND_TOKEN_PERMISSIONS,
   PREVIEW_FRONTEND_TOKEN_PERMISSIONS,
 } from '../src/migrations/api-tokens'
+import { rowsOf } from './helpers/typed-reads'
 
 // The frontend token carries the preview's draft action (micelio ADR 0019, amendment of
 // 2026-10-25): the CMS measures a draft at publish through the frontend, which reads it with this
@@ -23,6 +24,11 @@ const REUSABLE_BLOCKS = 'plugin::micelio.reusable-block.find'
 const ACCESS_KEY = 'preview-frontend-token-0123456789abcdef0123456789'
 const BUILD_ACCESS_KEY = 'preview-build-token-0123456789abcdef0123456789ab'
 
+/** What the suite reads of an API token. */
+interface Token {
+  permissions: { action: string }[]
+}
+
 describe('Frontend token and the preview draft action', () => {
   const saved = { ...process.env }
   let warn: jest.SpiedFunction<typeof console.warn>
@@ -33,7 +39,7 @@ describe('Frontend token and the preview draft action', () => {
     delete process.env.MICELIO_DEMO
     delete process.env.MICELIO_PREVIEW
     await setupStrapi()
-    warn = jest.spyOn(strapi.log, 'warn') as unknown as typeof warn
+    warn = jest.spyOn(strapi.log, 'warn')
   })
 
   afterAll(async () => {
@@ -43,11 +49,11 @@ describe('Frontend token and the preview draft action', () => {
   })
 
   const actionsOfToken = async (): Promise<string[]> => {
-    const token = await strapi.db.query(TOKEN_UID).findOne({
+    const token = (await rowsOf<Token>(TOKEN_UID).findOne({
       where: { name: 'frontend' },
       populate: ['permissions'],
-    })
-    return token.permissions.map(({ action }: { action: string }) => action).sort()
+    }))!
+    return token.permissions.map(({ action }) => action).sort()
   }
 
   it('registers the draft action in the content API, and the exchange too', () => {
@@ -91,11 +97,11 @@ describe('Frontend token and the preview draft action', () => {
   })
 
   const actionsOfTokenNamed = async (name: string): Promise<string[]> => {
-    const token = await strapi.db.query(TOKEN_UID).findOne({
+    const token = (await rowsOf<Token>(TOKEN_UID).findOne({
       where: { name },
       populate: ['permissions'],
-    })
-    return token.permissions.map(({ action }: { action: string }) => action).sort()
+    }))!
+    return token.permissions.map(({ action }) => action).sort()
   }
 
   // The read tokens read the core's reusable blocks, so a page's `section.reusable` populates its

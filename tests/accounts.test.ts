@@ -8,6 +8,14 @@ import { restoreRateLimitEnv, setRateLimitEnv } from './helpers/rate-limit-env'
 import { NO_STORE } from '../src/utils/cache-control'
 import { accountEmailTemplates, applyAccountSettings } from '../src/migrations/account-settings'
 import { elementAt } from './helpers/elements'
+import {
+  jwt,
+  reloadPermissions,
+  rowsOf,
+  users,
+  type Answer,
+  type ErrorBody,
+} from './helpers/typed-reads'
 
 const USER_UID = 'plugin::users-permissions.user'
 const PERMISSION_UID = 'plugin::users-permissions.permission'
@@ -36,21 +44,17 @@ describe('Accounts (users-permissions)', () => {
 
   const http = () => request(strapi.server.httpServer)
   const pluginStore = () => strapi.store({ type: 'plugin', name: 'users-permissions' })
-  const jwtFor = (user: User) =>
-    strapi.plugin('users-permissions').service('jwt').issue({ id: user.id })
+  const jwtFor = (user: User) => jwt().issue({ id: user.id })
   const createUser = async (username: string, roleType = 'authenticated'): Promise<User> => {
     const role = await getRole(roleType)
-    return strapi
-      .plugin('users-permissions')
-      .service('user')
-      .add({
-        username,
-        email: `${username}@example.com`,
-        password: PASSWORD,
-        provider: 'local',
-        confirmed: true,
-        role: role.id,
-      })
+    return users().add({
+      username,
+      email: `${username}@example.com`,
+      password: PASSWORD,
+      provider: 'local',
+      confirmed: true,
+      role: role.id,
+    })
   }
   const linkIn = (email: SentEmail): string => {
     const link = /href="([^"]+)"/.exec(email.html ?? email.text ?? '')?.[1]
@@ -78,10 +82,10 @@ describe('Accounts (users-permissions)', () => {
     }
 
     const publicRole = await getPublicRole()
-    await strapi.query(PERMISSION_UID).create({
+    await rowsOf(PERMISSION_UID).create({
       data: { action: 'plugin::comments.client.findAllFlat', role: publicRole.id },
     })
-    await strapi.service('plugin::users-permissions.users-permissions').initialize()
+    await reloadPermissions()
 
     const draft = await strapi
       .documents(ARTICLE_UID)
@@ -128,8 +132,8 @@ describe('Accounts (users-permissions)', () => {
 
     it('issues JWTs with the reader type and audience', async () => {
       const user = await createUser('claims-reader')
-      const [, payload] = jwtFor(user).split('.')
-      expect(JSON.parse(Buffer.from(payload, 'base64url').toString())).toMatchObject({
+      const payload = elementAt(jwtFor(user).split('.'), 1)
+      expect(JSON.parse(Buffer.from(payload, 'base64url').toString()) as unknown).toMatchObject({
         id: user.id,
         type: 'reader',
         aud: 'micelio:reader',
@@ -138,7 +142,7 @@ describe('Accounts (users-permissions)', () => {
 
     it('refuses a JWT signed with the same secret but without the claims, or for another audience', async () => {
       const user = await createUser('claims-refused')
-      const secret = strapi.config.get('plugin::users-permissions.jwtSecret') as string
+      const secret = strapi.config.get<string>('plugin::users-permissions.jwtSecret')
       const b64 = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
       const sign = (payload: object) => {
         const body = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ ...payload, exp: Math.floor(Date.now() / 1000) + 3600 })}`
@@ -157,8 +161,11 @@ describe('Accounts (users-permissions)', () => {
 
     it('issues JWTs that last 7 days', async () => {
       const user = await createUser('jwt-reader')
-      const [, payload] = jwtFor(user).split('.')
-      const { iat, exp } = JSON.parse(Buffer.from(payload, 'base64url').toString())
+      const payload = elementAt(jwtFor(user).split('.'), 1)
+      const { iat, exp } = JSON.parse(Buffer.from(payload, 'base64url').toString()) as {
+        iat: number
+        exp: number
+      }
       expect(exp - iat).toBe(7 * 24 * 60 * 60)
     })
   })
@@ -174,13 +181,13 @@ describe('Accounts (users-permissions)', () => {
       ['a common password', 'password', 'too common'],
       ['a password with the software name', 'my-micelio-1', 'tied to this site'],
     ])('refuses %s on sign-up', async (_label, password, message) => {
-      const res = await register('rule-signup', password).expect(400)
+      const res: Answer<ErrorBody> = await register('rule-signup', password).expect(400)
       expect(res.body.error.message).toContain(message)
     })
 
     it('refuses a weak new password on change and on reset', async () => {
       const user = await createUser('rule-change')
-      const change = await http()
+      const change: Answer<ErrorBody> = await http()
         .post('/api/auth/change-password')
         .set('Authorization', `Bearer ${jwtFor(user)}`)
         .send({ currentPassword: PASSWORD, password: 'Ab1-xyz', passwordConfirmation: 'Ab1-xyz' })
@@ -192,7 +199,7 @@ describe('Accounts (users-permissions)', () => {
         .send({ email: 'rule-change@example.com' })
         .expect(200)
       const code = new URL(linkIn(elementAt(sent, sent.length - 1))).searchParams.get('code')
-      const reset = await http()
+      const reset: Answer<ErrorBody> = await http()
         .post('/api/auth/reset-password')
         .send({ code, password: 'password', passwordConfirmation: 'password' })
         .expect(400)
@@ -229,7 +236,7 @@ describe('Accounts (users-permissions)', () => {
       expect((await login()).status).toBe(400)
       await http().post(link.pathname).send({ confirmation: token }).expect(204)
 
-      const res = await login()
+      const res: Answer<{ jwt: string }> = await login()
       expect(res.status).toBe(200)
       expect(res.body.jwt).toEqual(expect.any(String))
       // The JWT sign-in returns carries the reader claims, so the next request accepts it.
@@ -265,7 +272,7 @@ describe('Accounts (users-permissions)', () => {
       return token
     }
     const isConfirmed = async (username: string): Promise<boolean> =>
-      (await strapi.query(USER_UID).findOne({ where: { username } })).confirmed
+      (await rowsOf<{ confirmed: boolean }>(USER_UID).findOne({ where: { username } }))!.confirmed
 
     it('confirms with POST and the emailed token', async () => {
       const token = await signUp('post-confirm')
@@ -290,13 +297,16 @@ describe('Accounts (users-permissions)', () => {
         { confirmation: { $ne: '' } },
         {},
       ]) {
-        const res = await http().post(CONFIRM_PATH).send(body).expect(400)
+        const res: Answer<ErrorBody> = await http().post(CONFIRM_PATH).send(body).expect(400)
         expect(res.body.error.message).toBe('Invalid token')
         expect(await isConfirmed('post-refused')).toBe(false)
       }
 
       await http().post(CONFIRM_PATH).send({ confirmation: token }).expect(204)
-      const reused = await http().post(CONFIRM_PATH).send({ confirmation: token }).expect(400)
+      const reused: Answer<ErrorBody> = await http()
+        .post(CONFIRM_PATH)
+        .send({ confirmation: token })
+        .expect(400)
       expect(reused.body.error.message).toBe('Invalid token')
     })
 
@@ -477,7 +487,7 @@ describe('Accounts (users-permissions)', () => {
       const code = await requestCode('stale-code@example.com')
       await backdateCode('stale-code@example.com', 61 * 60 * 1000)
 
-      const res = await reset(code, 'N3w-secret-one')
+      const res: Answer<ErrorBody> = await reset(code, 'N3w-secret-one')
       expect(res.status).toBe(400)
       expect(res.body.error.message).toBe('Incorrect code provided')
 
@@ -504,15 +514,12 @@ describe('Accounts (users-permissions)', () => {
     it('rejects a JWT issued before the reset, and accepts the one the reset returns', async () => {
       const user = await createUser('old-session')
       // `iat` has second precision: age the old token by a second.
-      const old = strapi
-        .plugin('users-permissions')
-        .service('jwt')
-        .issue({ id: user.id }, { notBefore: 0 }) as string
+      const old = jwt().issue({ id: user.id }, { notBefore: 0 })
       await http().get('/api/users/me').set('Authorization', `Bearer ${old}`).expect(200)
 
       await new Promise((resolve) => setTimeout(resolve, 1100))
       const code = await requestCode('old-session@example.com')
-      const res = await reset(code, 'N3w-secret-four').expect(200)
+      const res: Answer<{ jwt: string }> = await reset(code, 'N3w-secret-four').expect(200)
 
       await http().get('/api/users/me').set('Authorization', `Bearer ${old}`).expect(401)
       await http().get('/api/users/me').set('Authorization', `Bearer ${res.body.jwt}`).expect(200)
@@ -522,7 +529,7 @@ describe('Accounts (users-permissions)', () => {
   describe('GET /api/users/me', () => {
     it('returns the editor role', async () => {
       const editor = await createUser('editor-me', 'editor')
-      const res = await http()
+      const res: Answer<{ role: { type: string } }> = await http()
         .get('/api/users/me?populate=role')
         .set('Authorization', `Bearer ${jwtFor(editor)}`)
         .expect(200)
@@ -545,7 +552,7 @@ describe('Accounts (users-permissions)', () => {
     it('keeps the account when the password is wrong', async () => {
       const user = await createUser('wrong-password')
 
-      const res = await deleteMe(user, { password: 'not-it' }).expect(400)
+      const res: Answer<ErrorBody> = await deleteMe(user, { password: 'not-it' }).expect(400)
 
       expect(res.body.error.message).toBe('Invalid password')
       expect(await exists(user)).toBe(true)
@@ -569,7 +576,7 @@ describe('Accounts (users-permissions)', () => {
 
     it('keeps the comments of the deleted account as «Anónimo»', async () => {
       const user = await createUser('commenter')
-      await strapi.query(COMMENT_UID).create({
+      await rowsOf(COMMENT_UID).create({
         data: {
           content: 'written before leaving',
           related: relation,
@@ -580,18 +587,20 @@ describe('Accounts (users-permissions)', () => {
 
       await deleteMe(user).expect(204)
 
-      const res = await http().get(`/api/comments/${relation}/flat`).expect(200)
+      type Items = { content: string; author: unknown }[]
+      const res: Answer<Items | { data: Items }> = await http()
+        .get(`/api/comments/${relation}/flat`)
+        .expect(200)
       const items = Array.isArray(res.body) ? res.body : res.body.data
-      const comment = (items as { content: string; author: unknown }[]).find(
-        (item) => item.content === 'written before leaving'
-      )
+      const comment = items.find((item) => item.content === 'written before leaving')
       expect(comment?.author).toMatchObject({ id: 'anonymous', name: 'Anónimo' })
       // The public API never returns an author email (strip-comment-author-email).
       expect(comment?.author).not.toHaveProperty('email')
 
-      const row = await strapi
-        .query(COMMENT_UID)
-        .findOne({ where: { content: 'written before leaving' }, populate: ['authorUser'] })
+      const row = await rowsOf(COMMENT_UID).findOne({
+        where: { content: 'written before leaving' },
+        populate: ['authorUser'],
+      })
       expect(row).toMatchObject({ authorUser: null, authorEmail: null, authorName: 'Anónimo' })
     })
   })

@@ -2,11 +2,40 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach } from '@jest/glo
 import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { startFakeUmami, type FakeUmami, type MetricRow } from './helpers/fake-umami'
-import type { PopularArticle, StatsSummary } from '../src/types/article-stat'
+import type { PopularArticle, StatsSummary, SyncReport } from '../src/types/article-stat'
 import { elementAt } from './helpers/elements'
+import {
+  adminRoles,
+  adminUsers,
+  locales,
+  rowsOf,
+  serviceOf,
+  type AdminLogin,
+  type Answer,
+} from './helpers/typed-reads'
 
 const ARTICLE_UID = 'api::article.article'
 const STAT_UID = 'api::article-stat.article-stat'
+
+/** What the suite reads of a stored row of `article-stat`. */
+interface StatRow {
+  articleDocumentId: string
+  articleLocale: string
+  views: number
+  views30d: number
+  syncedAt: string | null
+}
+
+/** The body of `GET /api/articles/popular`; the first entry is typed as there, for the tests that read it. */
+interface Popular {
+  data: [PopularArticle, ...PopularArticle[]]
+  meta: { period: string; locale: string; syncedAt: string | null }
+}
+
+interface Stats {
+  sync(): Promise<SyncReport | null>
+  summary(): Promise<StatsSummary>
+}
 
 describe('Article stats (Umami)', () => {
   let umami: FakeUmami
@@ -14,9 +43,9 @@ describe('Article stats (Umami)', () => {
 
   const get = (query: Record<string, string | number>) =>
     request(strapi.server.httpServer).get('/api/articles/popular').query(query)
-  const sync = () => strapi.service(STAT_UID).sync()
+  const sync = () => serviceOf<Stats>(STAT_UID).sync()
   const statRows = () =>
-    strapi.db.query(STAT_UID).findMany({ orderBy: [{ articleLocale: 'asc' }, { views: 'desc' }] })
+    rowsOf<StatRow>(STAT_UID).findMany({ orderBy: [{ articleLocale: 'asc' }, { views: 'desc' }] })
 
   async function article(
     slug: string,
@@ -45,9 +74,8 @@ describe('Article stats (Umami)', () => {
     process.env.UMAMI_PUBLIC_URL = 'https://analytics.example.test'
     await setupStrapi()
 
-    const locales = strapi.plugin('i18n').service('locales')
-    if (!(await locales.findByCode('es'))) {
-      await locales.create({ code: 'es', name: 'Spanish (es)' })
+    if (!(await locales().findByCode('es'))) {
+      await locales().create({ code: 'es', name: 'Spanish (es)' })
     }
 
     ids.linux = await article('linux-hardening')
@@ -130,9 +158,9 @@ describe('Article stats (Umami)', () => {
       .filter((req) => req.query.startAt === '0')
       .map((req) => req.query.offset)
     expect(offsets).toEqual(['0', '500'])
-    const rust = await strapi.db
-      .query(STAT_UID)
-      .findOne({ where: { articleDocumentId: ids.rust, articleLocale: 'en' } })
+    const rust = (await rowsOf<StatRow>(STAT_UID).findOne({
+      where: { articleDocumentId: ids.rust, articleLocale: 'en' },
+    }))!
     expect(rust.views).toBe(3)
 
     umami.state.allTime = saved
@@ -164,13 +192,11 @@ describe('Article stats (Umami)', () => {
 
   describe('GET /api/articles/popular', () => {
     it('lists the most visited articles of the last 30 days, without auth', async () => {
-      const res = await get({ locale: 'en' }).expect(200)
-      expect((res.body.data as PopularArticle[]).map((entry) => [entry.slug, entry.views])).toEqual(
-        [
-          ['vue-basics', 12],
-          ['linux-hardening', 5],
-        ]
-      )
+      const res: Answer<Popular> = await get({ locale: 'en' }).expect(200)
+      expect(res.body.data.map((entry) => [entry.slug, entry.views])).toEqual([
+        ['vue-basics', 12],
+        ['linux-hardening', 5],
+      ])
       expect(res.body.data[0]).toMatchObject({
         documentId: ids.vue,
         title: 'Stats vue-basics',
@@ -182,27 +208,25 @@ describe('Article stats (Umami)', () => {
     })
 
     it('ranks by all-time visitors with period=all and honours limit', async () => {
-      const res = await get({ locale: 'en', period: 'all', limit: 1 }).expect(200)
-      expect((res.body.data as PopularArticle[]).map((entry) => [entry.slug, entry.views])).toEqual(
-        [['linux-hardening', 42]]
-      )
+      const res: Answer<Popular> = await get({ locale: 'en', period: 'all', limit: 1 }).expect(200)
+      expect(res.body.data.map((entry) => [entry.slug, entry.views])).toEqual([
+        ['linux-hardening', 42],
+      ])
     })
 
     it('answers per locale and falls back to the default locale', async () => {
-      const es = await get({ locale: 'es', period: 'all' }).expect(200)
-      expect((es.body.data as PopularArticle[]).map((entry) => [entry.slug, entry.views])).toEqual([
+      const es: Answer<Popular> = await get({ locale: 'es', period: 'all' }).expect(200)
+      expect(es.body.data.map((entry) => [entry.slug, entry.views])).toEqual([
         ['endurecer-linux', 15],
       ])
-      const fallback = await get({}).expect(200)
+      const fallback: Answer<Popular> = await get({}).expect(200)
       expect(fallback.body.meta.locale).toBe('en')
     })
 
     it('leaves out articles unpublished since the last sync', async () => {
       await strapi.documents(ARTICLE_UID).unpublish({ documentId: ids.vue, locale: 'en' })
-      const res = await get({ locale: 'en' }).expect(200)
-      expect((res.body.data as PopularArticle[]).map((entry) => entry.slug)).toEqual([
-        'linux-hardening',
-      ])
+      const res: Answer<Popular> = await get({ locale: 'en' }).expect(200)
+      expect(res.body.data.map((entry) => entry.slug)).toEqual(['linux-hardening'])
       await strapi.documents(ARTICLE_UID).publish({ documentId: ids.vue, locale: 'en' })
     })
 
@@ -212,7 +236,7 @@ describe('Article stats (Umami)', () => {
   })
 
   describe('admin homepage widget', () => {
-    const summary = () => strapi.service(STAT_UID).summary()
+    const summary = () => serviceOf<Stats>(STAT_UID).summary()
 
     it('summarises the most read translations of every locale and the site totals', async () => {
       umami.state.totals = {
@@ -252,8 +276,8 @@ describe('Article stats (Umami)', () => {
 
       const email = 'stats-admin@example.test'
       const password = 'Stats-admin-1'
-      const superAdmin = await strapi.service('admin::role').getSuperAdmin()
-      await strapi.service('admin::user').create({
+      const superAdmin = (await adminRoles().getSuperAdmin())!
+      await adminUsers().create({
         email,
         password,
         firstname: 'Stats',
@@ -261,14 +285,17 @@ describe('Article stats (Umami)', () => {
         isActive: true,
         roles: [superAdmin.id],
       })
-      const login = await request(server).post('/admin/login').send({ email, password }).expect(200)
+      const login: Answer<AdminLogin> = await request(server)
+        .post('/admin/login')
+        .send({ email, password })
+        .expect(200)
       const token = login.body.data.token ?? login.body.data.accessToken
 
-      const res = await request(server)
+      const res: Answer<{ data: StatsSummary }> = await request(server)
         .get('/article-stats/summary')
         .set('Authorization', `Bearer ${token}`)
         .expect(200)
-      expect((res.body.data as StatsSummary).top.map((entry) => entry.title)).toEqual([
+      expect(res.body.data.top.map((entry) => entry.title)).toEqual([
         'Stats vue-basics',
         'Stats linux-hardening',
       ])

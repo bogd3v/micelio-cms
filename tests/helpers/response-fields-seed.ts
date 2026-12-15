@@ -1,6 +1,8 @@
 import { SEEDED, createImages } from './response-fields-seed-base'
 import { seedArticles, type SeededArticles } from './response-fields-seed-articles'
 import { seedSite } from './response-fields-seed-site'
+import { getRole } from './permissions'
+import { jwt as jwts, locales, users } from './typed-reads'
 
 // One fully populated record per content type, private attributes filled with
 // neutral data, for the response field suites (ASVS V15.3.1,
@@ -21,9 +23,8 @@ export interface SeededContent extends SeededArticles {
 
 /** Creates one fully populated record of every content type and publishes the ones with a draft state. */
 export async function seedContent(): Promise<SeededContent> {
-  const locales = strapi.plugin('i18n').service('locales')
-  if (!(await locales.findByCode('es'))) {
-    await locales.create({ code: 'es', name: 'Spanish (es)' })
+  if (!(await locales().findByCode('es'))) {
+    await locales().create({ code: 'es', name: 'Spanish (es)' })
   }
   const images = await createImages()
   const articles = await seedArticles(images)
@@ -36,20 +37,15 @@ export async function signIn(
   username: string,
   roleType: string
 ): Promise<{ id: string | number; jwt: string }> {
-  const role = await strapi
-    .query('plugin::users-permissions.role')
-    .findOne({ where: { type: roleType } })
-  const user = await strapi
-    .plugin('users-permissions')
-    .service('user')
-    .add({
-      username,
-      email: `${username}@example.test`,
-      password: 'Password123!',
-      provider: 'local',
-      confirmed: true,
-      role: role.id,
-    })
-  const jwt = await strapi.plugin('users-permissions').service('jwt').issue({ id: user.id })
+  const role = await getRole(roleType)
+  const user = await users().add({
+    username,
+    email: `${username}@example.test`,
+    password: 'Password123!',
+    provider: 'local',
+    confirmed: true,
+    role: role.id,
+  })
+  const jwt = jwts().issue({ id: user.id })
   return { id: user.id, jwt }
 }

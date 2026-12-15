@@ -5,6 +5,7 @@
 // boot migration reads.
 
 import { elementAt } from './elements'
+import { rowsOf } from './typed-reads'
 
 const SLIDER_UID = 'shared.slider'
 const GALLERY_UID = 'section.gallery'
@@ -84,13 +85,13 @@ async function createItems(items: StoredItem[]): Promise<object[]> {
   for (const { credit, ...values } of items) {
     const data: Record<string, unknown> = { ...values }
     if (credit) {
-      const { id } = await strapi.db.query('shared.image-credit').create({ data: credit })
+      const { id } = await rowsOf<{ id: number }>('shared.image-credit').create({ data: credit })
       data.credit = {
         id,
         __pivot: { field: 'credit', component_type: 'shared.image-credit' },
       }
     }
-    const { id } = await strapi.db.query(SLIDE_UID).create({ data })
+    const { id } = await rowsOf<{ id: number }>(SLIDE_UID).create({ data })
     created.push({ id, __pivot: { field: 'items', component_type: SLIDE_UID } })
   }
   return created
@@ -105,7 +106,7 @@ export async function plantSlider(
 ): Promise<void> {
   const table = zoneTable(uid, 'blocks')
   for (const link of await linksAt(uid, 'blocks', documentId, position)) {
-    const slider = await strapi.db.query(SLIDER_UID).create({
+    const slider = await rowsOf<{ id: number }>(SLIDER_UID).create({
       data: {
         blockId: values.blockId ?? null,
         items: await createItems(values.items ?? []),
@@ -156,7 +157,7 @@ export async function retiredGalleryRows(): Promise<{
 
 /** Creates an image of the Media Library and returns its id. */
 export async function createImage(name: string): Promise<number> {
-  const file = await strapi.db.query('plugin::upload.file').create({
+  const file = await rowsOf<{ id: number }>('plugin::upload.file').create({
     data: {
       name,
       hash: name.replace(/\W/g, '_'),

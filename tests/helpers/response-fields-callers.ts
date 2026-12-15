@@ -33,6 +33,6 @@ export function getAs(caller: Caller, jwts: Jwts = {}): Get {
     if (res.status !== 200) {
       throw new Error(`GET ${path} as ${caller} answered ${res.status}: ${res.text}`)
     }
-    return res.body
+    return res.body as unknown
   }
 }

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from '@jest/globals'
 import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { setPublicPermissions } from './helpers/permissions'
+import type { Answer } from './helpers/typed-reads'
 
 describe('Articles API', () => {
   let article: { documentId: string } | undefined
@@ -30,7 +31,7 @@ describe('Articles API', () => {
   })
 
   it('GET /api/articles returns a list of published articles', async () => {
-    const res = await request(strapi.server.httpServer)
+    const res: Answer<{ data: { documentId: string }[] }> = await request(strapi.server.httpServer)
       .get('/api/articles')
       .set('Accept', 'application/json')
       .expect('Content-Type', /json/)
@@ -38,12 +39,14 @@ describe('Articles API', () => {
 
     expect(Array.isArray(res.body.data)).toBe(true)
     expect(res.body.data.length).toBeGreaterThan(0)
-    const ids = (res.body.data as { documentId: string }[]).map((entry) => entry.documentId)
+    const ids = res.body.data.map((entry) => entry.documentId)
     expect(ids).toContain(article?.documentId)
   })
 
   it('GET /api/articles/:id returns a single article', async () => {
-    const res = await request(strapi.server.httpServer)
+    const res: Answer<{ data: { documentId: string; title: string } }> = await request(
+      strapi.server.httpServer
+    )
       .get(`/api/articles/${article?.documentId}`)
       .set('Accept', 'application/json')
       .expect('Content-Type', /json/)
