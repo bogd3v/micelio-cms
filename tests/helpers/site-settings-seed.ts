@@ -2,6 +2,7 @@ import { SITE_UID } from '@micelio/strapi-plugin-core/strapi-server'
 import { createImage } from './response-fields-seed-base'
 import { defaultSiteRelation } from '../../src/utils/default-site'
 import { elementAt } from './elements'
+import { locales } from './typed-reads'
 
 /** The single type with the site's identity, as `src/api/site-setting` declares it. */
 export const SITE_SETTING_UID = 'api::site-setting.site-setting'
@@ -21,9 +22,8 @@ export interface SeededSettings {
 
 /** Locales the suites of this migration run in. */
 async function ensureSpanish(): Promise<void> {
-  const locales = strapi.plugin('i18n').service('locales')
-  if (!(await locales.findByCode('es'))) {
-    await locales.create({ code: 'es', name: 'Spanish (es)' })
+  if (!(await locales().findByCode('es'))) {
+    await locales().create({ code: 'es', name: 'Spanish (es)' })
   }
 }
 
@@ -36,7 +36,7 @@ export async function resetDefaultSite(): Promise<void> {
   const sites = strapi.documents(SITE_UID as never) as unknown as {
     update(params: object): Promise<unknown>
   }
-  const locale = (await strapi.plugin('i18n').service('locales').getDefaultLocale()) as string
+  const locale = await locales().getDefaultLocale()
   const rows = (await strapi.db
     .query(SITE_UID)
     .findMany({ where: { isDefault: true }, select: ['id', 'documentId', 'locale'] })) as {

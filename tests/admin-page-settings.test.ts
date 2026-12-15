@@ -4,6 +4,7 @@ import { SITE_UID, withPageSettings } from '@micelio/strapi-plugin-core/strapi-s
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { grantEditorsPageSettings } from '../src/migrations/admin-page-settings'
 import { elementAt, present } from './helpers/elements'
+import { adminRoles, adminUsers, rowsOf, type AdminLogin, type Answer } from './helpers/typed-reads'
 
 // The admin roles Editor and Author save the page settings of `withPageSettings` on an instance
 // that upgrades (#517, follow-up of #414): Strapi lists in a role only the fields that exist when
@@ -39,31 +40,31 @@ const settingsAttributes = new Set(
       info: {},
       options: {},
       attributes: {},
-    } as unknown as Parameters<typeof withPageSettings>[0]).attributes
+    }).attributes
   )
 )
 const isSettingsField = (field: string) => settingsAttributes.has(elementAt(field.split('.'), 0))
 
 describe('Admin roles and the page settings', () => {
-  const permissions = () => strapi.db.query('admin::permission')
+  const permissions = () => rowsOf<Permission>('admin::permission')
   const http = () => request(strapi.server.httpServer)
   let counter = 0
   /** The page permissions of Editor and Author as the database Strapi just created holds them. */
   const fresh: Permission[] = []
 
-  const pagePermissions = async (code: string): Promise<Permission[]> =>
-    (await permissions().findMany({
+  const pagePermissions = (code: string): Promise<Permission[]> =>
+    permissions().findMany({
       where: { subject: PAGE_UID, action: { $startsWith: ACTION_PREFIX }, role: { code } },
       populate: { role: true },
       orderBy: { id: 'asc' },
-    })) as Permission[]
+    })
   /** Every permission of the instance, in a shape two snapshots compare by. */
   const snapshot = async () =>
     (
-      (await permissions().findMany({
+      await permissions().findMany({
         populate: { role: true },
         orderBy: { id: 'asc' },
-      })) as Permission[]
+      })
     ).map(({ id, action, subject, properties, conditions, role }) => ({
       id,
       action,
@@ -98,9 +99,9 @@ describe('Admin roles and the page settings', () => {
   /** Signs in a new admin user with the role of `code` and returns its token. */
   async function signInAs(code: string): Promise<string> {
     counter += 1
-    const role = await strapi.db.query('admin::role').findOne({ where: { code } })
+    const role = (await rowsOf<{ id: number }>('admin::role').findOne({ where: { code } }))!
     const email = `page-settings-${counter}@example.test`
-    await strapi.service('admin::user').create({
+    await adminUsers().create({
       email,
       password: PASSWORD,
       firstname: 'Page',
@@ -108,7 +109,10 @@ describe('Admin roles and the page settings', () => {
       isActive: true,
       roles: [role.id],
     })
-    const res = await http().post('/admin/login').send({ email, password: PASSWORD }).expect(200)
+    const res: Answer<AdminLogin> = await http()
+      .post('/admin/login')
+      .send({ email, password: PASSWORD })
+      .expect(200)
     return res.body.data.token ?? res.body.data.accessToken
   }
   const as = (token: string) => ({ Authorization: `Bearer ${token}` })
@@ -123,8 +127,8 @@ describe('Admin roles and the page settings', () => {
     visibility: Record<string, unknown> | null
   }> {
     const token = await signInAs(code)
-    const site = await strapi.db.query(SITE_UID).findOne({ where: { isDefault: true } })
-    const created = await http()
+    const site = (await rowsOf<{ id: number }>(SITE_UID).findOne({ where: { isDefault: true } }))!
+    const created: Answer<{ data: { documentId: string } }> = await http()
       .post(`/content-manager/collection-types/${PAGE_UID}`)
       .set(as(token))
       .send({
@@ -142,10 +146,13 @@ describe('Admin roles and the page settings', () => {
         pageType: 'landing',
         visibility: { inMenu: false, inSitemap: false, noindex: true },
       })
-    const row = await strapi.db.query(PAGE_UID).findOne({
+    const row = (await rowsOf<{
+      pageType: string | null
+      visibility: Record<string, unknown> | null
+    }>(PAGE_UID).findOne({
       where: { documentId, publishedAt: null },
       populate: { visibility: true },
-    })
+    }))!
     return { status: updated.status, pageType: row.pageType, visibility: row.visibility }
   }
 
@@ -199,7 +206,7 @@ describe('Admin roles and the page settings', () => {
       await grantEditorsPageSettings(strapi)
 
       for (const permission of fresh) {
-        const after = (await permissions().findOne({ where: { id: permission.id } })) as Permission
+        const after = (await permissions().findOne({ where: { id: permission.id } }))!
         const had = before.get(permission.id)?.properties?.fields ?? []
         const added = (after.properties?.fields ?? []).filter((f) => !had.includes(f))
         expect(added.sort()).toEqual(
@@ -276,11 +283,11 @@ describe('Admin roles and the page settings', () => {
     })
 
     it('touches no role but Editor and Author and no other subject', async () => {
-      const reviewer = await strapi.service('admin::role').create({
+      const reviewer = await adminRoles().create({
         name: 'Reviewer',
         description: 'A role an admin made',
       })
-      await strapi.service('admin::role').addPermissions(reviewer.id, [
+      await adminRoles().addPermissions(reviewer.id, [
         {
           action: `${ACTION_PREFIX}update`,
           subject: PAGE_UID,
@@ -289,13 +296,13 @@ describe('Admin roles and the page settings', () => {
         },
       ])
       // An article permission of Editor that lists fields, none of them the page settings.
-      const article = (await permissions().findOne({
+      const article = await permissions().findOne({
         where: {
           subject: ARTICLE_UID,
           action: { $startsWith: ACTION_PREFIX },
           role: { code: 'strapi-editor' },
         },
-      })) as Permission | null
+      })
       expect(article?.properties?.fields?.length).toBeGreaterThan(0)
 
       const pageIds = new Set(fresh.map((permission) => permission.id))

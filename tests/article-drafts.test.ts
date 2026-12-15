@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll } from '@jest/globals'
-import request, { type Response } from 'supertest'
+import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
-import { setRolePermissions } from './helpers/permissions'
+import { getRole, setRolePermissions } from './helpers/permissions'
+import { jwt, locales, serviceOf, users, type Answer } from './helpers/typed-reads'
 import type { DraftSummary } from '../src/types/article-drafts'
 import { defaultSiteRelation } from '../src/utils/default-site'
 
@@ -11,6 +12,15 @@ import { defaultSiteRelation } from '../src/utils/default-site'
 const ARTICLE_UID = 'api::article.article'
 const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 20))
 
+/** The body of `GET /api/articles/drafts`. */
+interface DraftList {
+  data: DraftSummary[]
+  meta: { count: number }
+}
+
+/** The titles of the drafts the first test reads one by one. */
+type ReadTitle = 'Edited v2' | 'Fresh' | 'Traducido'
+
 describe('GET /api/articles/drafts', () => {
   const ids = { edited: '', fresh: '', translated: '' }
   const jwts = { editor: '', reader: '' }
@@ -18,32 +28,26 @@ describe('GET /api/articles/drafts', () => {
 
   const http = () => request(strapi.server.httpServer)
   const asEditor = () => ({ Authorization: `Bearer ${jwts.editor}` })
-  const byTitle = (res: Response) =>
-    Object.fromEntries((res.body.data as DraftSummary[]).map((d) => [d.title, d]))
+  const byTitle = (res: Answer<DraftList>) =>
+    Object.fromEntries(res.body.data.map((d) => [d.title, d])) as Record<ReadTitle, DraftSummary>
 
   async function createUser(username: string, roleType: string): Promise<string> {
-    const role = await strapi
-      .query('plugin::users-permissions.role')
-      .findOne({ where: { type: roleType } })
-    const user = await strapi
-      .plugin('users-permissions')
-      .service('user')
-      .add({
-        username,
-        email: `${username}@example.com`,
-        password: 'Password123!',
-        provider: 'local',
-        confirmed: true,
-        role: role.id,
-      })
-    return strapi.plugin('users-permissions').service('jwt').issue({ id: user.id })
+    const role = await getRole(roleType)
+    const user = await users().add({
+      username,
+      email: `${username}@example.com`,
+      password: 'Password123!',
+      provider: 'local',
+      confirmed: true,
+      role: role.id,
+    })
+    return jwt().issue({ id: user.id })
   }
 
   beforeAll(async () => {
     await setupStrapi()
-    const locales = strapi.plugin('i18n').service('locales')
-    if (!(await locales.findByCode('es'))) {
-      await locales.create({ code: 'es', name: 'Spanish (es)' })
+    if (!(await locales().findByCode('es'))) {
+      await locales().create({ code: 'es', name: 'Spanish (es)' })
     }
 
     const articles = strapi.documents(ARTICLE_UID)
@@ -85,9 +89,9 @@ describe('GET /api/articles/drafts', () => {
     jwts.editor = await createUser('editor', 'editor')
     jwts.reader = await createUser('reader', 'authenticated')
     fullAccessToken = (
-      await strapi
-        .service('admin::api-token')
-        .create({ name: 'fa', type: 'full-access', lifespan: null })
+      await serviceOf<{ create(token: object): Promise<{ accessKey: string }> }>(
+        'admin::api-token'
+      ).create({ name: 'fa', type: 'full-access', lifespan: null })
     ).accessKey
   })
 
@@ -96,13 +100,12 @@ describe('GET /api/articles/drafts', () => {
   })
 
   it('lists never published and modified drafts, last edited first', async () => {
-    const res = await http().get('/api/articles/drafts').set(asEditor()).expect(200)
+    const res: Answer<DraftList> = await http()
+      .get('/api/articles/drafts')
+      .set(asEditor())
+      .expect(200)
 
-    expect((res.body.data as DraftSummary[]).map((d) => d.title)).toEqual([
-      'Traducido',
-      'Fresh',
-      'Edited v2',
-    ])
+    expect(res.body.data.map((d) => d.title)).toEqual(['Traducido', 'Fresh', 'Edited v2'])
     expect(res.body.meta).toEqual({ count: 3 })
     expect(res.headers['cache-control']).toBe('private, no-store')
 
@@ -132,14 +135,20 @@ describe('GET /api/articles/drafts', () => {
   })
 
   it('filters by locale', async () => {
-    const res = await http().get('/api/articles/drafts?locale=es').set(asEditor()).expect(200)
-    expect((res.body.data as DraftSummary[]).map((d) => d.title)).toEqual(['Traducido'])
+    const res: Answer<DraftList> = await http()
+      .get('/api/articles/drafts?locale=es')
+      .set(asEditor())
+      .expect(200)
+    expect(res.body.data.map((d) => d.title)).toEqual(['Traducido'])
   })
 
   it('drops a draft once it is published', async () => {
     await strapi.documents(ARTICLE_UID).publish({ documentId: ids.fresh })
-    const res = await http().get('/api/articles/drafts').set(asEditor()).expect(200)
-    expect((res.body.data as DraftSummary[]).map((d) => d.title)).not.toContain('Fresh')
+    const res: Answer<DraftList> = await http()
+      .get('/api/articles/drafts')
+      .set(asEditor())
+      .expect(200)
+    expect(res.body.data.map((d) => d.title)).not.toContain('Fresh')
   })
 
   it('is not reachable by anyone else', async () => {
@@ -147,7 +156,9 @@ describe('GET /api/articles/drafts', () => {
     // role; the full-access token has every permission but is no editor.
     expect((await http().get('/api/articles/drafts')).status).toBe(403)
     for (const auth of [`Bearer ${jwts.reader}`, `Bearer ${fullAccessToken}`]) {
-      const res = await http().get('/api/articles/drafts').set({ Authorization: auth })
+      const res: Answer<{ data: null }> = await http()
+        .get('/api/articles/drafts')
+        .set({ Authorization: auth })
       expect(res.status).toBe(403)
       expect(res.body.data).toBeNull()
     }
@@ -155,7 +166,9 @@ describe('GET /api/articles/drafts', () => {
 
   it('does not shadow the core findOne route', async () => {
     await setRolePermissions('public', 'article', ['findOne'])
-    const res = await http().get(`/api/articles/${ids.edited}`).expect(200)
+    const res: Answer<{ data: { title: string } }> = await http()
+      .get(`/api/articles/${ids.edited}`)
+      .expect(200)
     expect(res.body.data.title).toBe('Edited')
   })
 })

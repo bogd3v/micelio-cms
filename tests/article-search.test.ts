@@ -9,12 +9,18 @@ import {
 import { backfillArticlePlainText } from '../src/migrations/article-plain-text'
 import type { Modules } from '@strapi/strapi'
 import type { ApiDocument } from './helpers/api-types'
+import { locales, rowsOf, type Answer } from './helpers/typed-reads'
 
 const ARTICLE_UID = 'api::article.article'
 
 type ArticleInput = Modules.Documents.Params.Data.Input<typeof ARTICLE_UID>
 
 const richText = (body: string) => ({ __component: 'shared.rich-text' as const, body })
+
+/** The body of `GET /api/articles/search`; the first hit is typed as there, for the tests that read it. */
+interface Hits {
+  data: [ApiDocument & { plainText?: string }, ...ApiDocument[]]
+}
 
 describe('Article plain text and content search', () => {
   const search = (query: Record<string, string>) =>
@@ -27,9 +33,9 @@ describe('Article plain text and content search', () => {
   }
 
   async function plainTextOf(documentId: string, status: 'draft' | 'published') {
-    const row = await strapi.db.query(ARTICLE_UID).findOne({
+    const row = (await rowsOf<{ plainText: string | null }>(ARTICLE_UID).findOne({
       where: { documentId, publishedAt: status === 'draft' ? null : { $notNull: true } },
-    })
+    }))!
     return row.plainText
   }
 
@@ -164,7 +170,7 @@ describe('Article plain text and content search', () => {
         slug: 'private-plain-text',
         blocks: [richText('secreto')],
       })
-      const res = await request(strapi.server.httpServer)
+      const res: Answer<{ data?: { plainText?: string } }> = await request(strapi.server.httpServer)
         .get(`/api/articles/${article.documentId}`)
         .set('Authorization', '')
       expect(res.body?.data?.plainText).toBeUndefined()
@@ -204,10 +210,10 @@ describe('Article plain text and content search', () => {
     })
 
     it('searches only titles by default', async () => {
-      const res = await search({ q: 'nextcloud' }).expect(200)
+      const res: Answer<Hits> = await search({ q: 'nextcloud' }).expect(200)
       expect(res.body.data).toEqual([])
 
-      const byTitle = await search({ q: 'autoaloja' }).expect(200)
+      const byTitle: Answer<Hits> = await search({ q: 'autoaloja' }).expect(200)
       expect(byTitle.body.data).toHaveLength(1)
       expect(byTitle.body.data[0]).toMatchObject({
         slug: 'autoalojamiento-en-casa',
@@ -216,11 +222,9 @@ describe('Article plain text and content search', () => {
     })
 
     it('finds a word that only appears in the body when content is on', async () => {
-      const res = await search({ q: 'NEXTCLOUD', content: '1' }).expect(200)
+      const res: Answer<Hits> = await search({ q: 'NEXTCLOUD', content: '1' }).expect(200)
 
-      expect((res.body.data as ApiDocument[]).map((article) => article.slug)).toEqual([
-        'autoalojamiento-en-casa',
-      ])
+      expect(res.body.data.map((article) => article.slug)).toEqual(['autoalojamiento-en-casa'])
       expect(res.body.data[0]).toMatchObject({
         matchedIn: 'content',
         snippet: 'Instalamos Nextcloud sobre una Raspberry Pi.',
@@ -229,14 +233,14 @@ describe('Article plain text and content search', () => {
     })
 
     it('matches the description when content is on', async () => {
-      const res = await search({ q: 'servidor pequeño', content: 'true' }).expect(200)
+      const res: Answer<Hits> = await search({ q: 'servidor pequeño', content: 'true' }).expect(200)
       expect(res.body.data[0]).toMatchObject({ matchedIn: 'description' })
     })
 
     it('treats % and _ in the query as literal characters, not wildcards', async () => {
-      const res = await search({ q: 'Next%loud', content: '1' }).expect(200)
+      const res: Answer<Hits> = await search({ q: 'Next%loud', content: '1' }).expect(200)
       expect(res.body.data).toEqual([])
-      const underscore = await search({ q: 'Nextclo_d', content: '1' }).expect(200)
+      const underscore: Answer<Hits> = await search({ q: 'Nextclo_d', content: '1' }).expect(200)
       expect(underscore.body.data).toEqual([])
     })
 
@@ -254,25 +258,32 @@ describe('Article plain text and content search', () => {
         },
       })
 
-      const edited = await search({ q: 'borgbackup', content: '1' }).expect(200)
+      const edited: Answer<Hits> = await search({ q: 'borgbackup', content: '1' }).expect(200)
       expect(edited.body.data).toEqual([])
 
-      const published = await search({ q: 'restic', content: '1' }).expect(200)
+      const published: Answer<Hits> = await search({ q: 'restic', content: '1' }).expect(200)
       expect(published.body.data).toHaveLength(1)
       expect(published.body.data[0].title).toBe('Copias de seguridad con restic')
     })
 
     it('filters by locale', async () => {
-      const locales = strapi.plugin('i18n').service('locales')
-      await locales.create({ code: 'fr', name: 'French (fr)' })
+      await locales().create({ code: 'fr', name: 'French (fr)' })
       try {
-        const res = await search({ q: 'nextcloud', content: '1', locale: 'fr' }).expect(200)
+        const res: Answer<Hits> = await search({
+          q: 'nextcloud',
+          content: '1',
+          locale: 'fr',
+        }).expect(200)
         expect(res.body.data).toEqual([])
       } finally {
-        const french = await locales.findByCode('fr')
-        await locales.delete({ id: french.id })
+        const french = (await locales().findByCode('fr'))!
+        await locales().delete({ id: french.id })
       }
-      const configured = await search({ q: 'nextcloud', content: '1', locale: 'en' }).expect(200)
+      const configured: Answer<Hits> = await search({
+        q: 'nextcloud',
+        content: '1',
+        locale: 'en',
+      }).expect(200)
       expect(configured.body.data).toHaveLength(1)
     })
 

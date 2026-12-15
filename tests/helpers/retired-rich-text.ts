@@ -93,9 +93,9 @@ export async function plantRetiredRichText(
 /** How many links of `page.sections` point at a `section.rich-text`. */
 export async function retiredLinkCount(): Promise<number> {
   const table = sectionsTable()
-  const rows = (await strapi.db
+  const rows = await strapi.db
     .connection(table.name)
     .where({ [table.type]: RETIRED_UID })
-    .count({ count: '*' })) as { count: number | string }[]
+    .count<{ count: number | string }[]>({ count: '*' })
   return Number(elementAt(rows, 0).count)
 }
