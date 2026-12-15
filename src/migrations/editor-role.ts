@@ -1,4 +1,5 @@
 import type { Core } from '@strapi/strapi'
+import { fieldOf } from './stored-value'
 
 const ROLE_UID = 'plugin::users-permissions.role'
 const PERMISSION_UID = 'plugin::users-permissions.permission'
@@ -38,23 +39,24 @@ export type EditorRoleReport = { roleCreated: boolean; permissionsGranted: numbe
  * the admin added by hand is removed.
  */
 export async function ensureEditorRole(strapi: Core.Strapi): Promise<EditorRoleReport> {
-  let role = (await strapi.db.query(ROLE_UID).findOne({ where: { type: EDITOR.type } })) as {
-    id: number
-  } | null
+  let role: unknown = await strapi.db.query(ROLE_UID).findOne({ where: { type: EDITOR.type } })
   const roleCreated = !role
   if (!role) {
-    role = (await strapi.db.query(ROLE_UID).create({ data: EDITOR })) as { id: number }
+    role = await strapi.db.query(ROLE_UID).create({ data: EDITOR })
   }
+  const roleId = fieldOf(role, 'id', ROLE_UID)
 
-  const existing = (await strapi.db.query(PERMISSION_UID).findMany({
+  const existing: unknown[] = await strapi.db.query(PERMISSION_UID).findMany({
     select: ['action'],
-    where: { role: role.id, action: { $in: ACTIONS } },
-  })) as { action: string }[]
-  const granted = new Set(existing.map((permission) => permission.action))
+    where: { role: roleId, action: { $in: ACTIONS } },
+  })
+  const granted = new Set(
+    existing.map((permission) => fieldOf(permission, 'action', PERMISSION_UID))
+  )
   const missing = ACTIONS.filter((action) => !granted.has(action))
 
   for (const action of missing) {
-    await strapi.db.query(PERMISSION_UID).create({ data: { action, role: role.id } })
+    await strapi.db.query(PERMISSION_UID).create({ data: { action, role: roleId } })
   }
   return { roleCreated, permissionsGranted: missing.length }
 }

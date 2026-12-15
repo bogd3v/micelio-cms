@@ -1,13 +1,12 @@
 import { createHash } from 'node:crypto'
 import type { Core } from '@strapi/strapi'
+import { fieldOf } from './stored-value'
 
 // Self-contained on purpose (standard, section 6): a migration keeps its own copies.
 const USER_UID = 'plugin::users-permissions.user'
 const TOKEN_COLUMNS = ['confirmationToken', 'resetPasswordToken'] as const
 const HASHED = /^[0-9a-f]{64}$/
 const BATCH_SIZE = 100
-
-type TokenRow = { id: number } & Partial<Record<(typeof TOKEN_COLUMNS)[number], string | null>>
 
 /**
  * Replaces the plain confirmation tokens and reset codes of readers with their
@@ -23,10 +22,10 @@ type TokenRow = { id: number } & Partial<Record<(typeof TOKEN_COLUMNS)[number], 
 export async function hashUserTokens(strapi: Core.Strapi): Promise<number> {
   const users = strapi.db.query(USER_UID)
   let rewritten = 0
-  let lastId = 0
+  let lastId: unknown = 0
 
   for (;;) {
-    const rows = (await users.findMany({
+    const rows: unknown[] = await users.findMany({
       select: ['id', ...TOKEN_COLUMNS],
       where: {
         id: { $gt: lastId },
@@ -34,18 +33,18 @@ export async function hashUserTokens(strapi: Core.Strapi): Promise<number> {
       },
       orderBy: { id: 'asc' },
       limit: BATCH_SIZE,
-    })) as TokenRow[]
+    })
     const last = rows[rows.length - 1]
     if (!last) return rewritten
-    lastId = last.id
+    lastId = fieldOf(last, 'id', USER_UID)
 
     for (const row of rows) {
       for (const column of TOKEN_COLUMNS) {
-        const value = row[column]
+        const value = fieldOf(row, column, USER_UID)
         if (typeof value !== 'string' || value === '' || HASHED.test(value)) continue
         // Match the value just read: a row that changed since is not overwritten.
-        const updated = await users.update({
-          where: { id: row.id, [column]: value },
+        const updated: unknown = await users.update({
+          where: { id: fieldOf(row, 'id', USER_UID), [column]: value },
           data: { [column]: createHash('sha256').update(value).digest('hex') },
         })
         if (updated) rewritten += 1

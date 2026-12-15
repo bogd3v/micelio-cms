@@ -1,8 +1,12 @@
 import type { Core } from '@strapi/strapi'
 import { defaultSiteRelation } from '../utils/default-site'
+import { storedDefaultLocale } from '../utils/i18n-locales'
+import { callMethod, listOf, stringOf } from '../utils/shape'
+import { fieldOf, textOf } from './stored-value'
 
 const CATEGORY_UID = 'plugin::micelio.category'
 const ARTICLE_UID = 'api::article.article'
+const LOCALES_SERVICE = "the i18n plugin's locales service"
 
 /** Locales the categories are translated into. Spanish is the blog's own language. */
 const CATEGORY_LOCALES = ['es', 'en'] as const
@@ -134,20 +138,28 @@ export const CATEGORY_TARGETS: CategoryTarget[] = [
 /** Legacy categories that stop existing; their articles are left without a category. */
 const REMOVED_CATEGORIES = ['tutorial']
 
+/** A category row, each field as it is stored. */
 interface CategoryRow {
-  id: number
-  documentId: string
-  locale: string | null
-  name: string | null
-  slug: string | null
-  description: string | null
-  featured: boolean | null
-  order: number | null
+  id: unknown
+  documentId: unknown
+  locale: unknown
+  name: unknown
+  slug: unknown
+  description: unknown
+  featured: unknown
+  order: unknown
+}
+
+/** The Document Service calls this migration makes. What it passes as stored stays `unknown`. */
+interface Documents {
+  create(params: Record<string, unknown>): Promise<unknown>
+  update(params: Record<string, unknown>): Promise<unknown>
+  delete(params: Record<string, unknown>): Promise<unknown>
 }
 
 /** Every row (one per locale) of a category document. */
 interface CategoryDocument {
-  documentId: string
+  documentId: unknown
   /** The row in the default locale, or the first one: what matching looks at. */
   main: CategoryRow
   rows: CategoryRow[]
@@ -161,13 +173,13 @@ function fieldsOf(target: CategoryTarget, locale: CategoryLocale): CategoryField
 }
 
 function isInSync(row: CategoryRow, fields: CategoryFields): boolean {
-  return (Object.keys(fields) as (keyof CategoryFields)[]).every(
-    (field) => row[field] === fields[field]
-  )
+  return Object.entries(fields).every(([field, value]) => Reflect.get(row, field) === value)
 }
 
 function keyOf(category: CategoryRow): string {
-  return (category.slug || category.name || '').trim().toLowerCase()
+  return stringOf(category.slug || category.name || '', CATEGORY_UID)
+    .trim()
+    .toLowerCase()
 }
 
 /** Whether a category key is one of the redesign's or a legacy name one of them absorbs. */
@@ -176,7 +188,7 @@ function isTargetOrSource(key: string): boolean {
 }
 
 function labelOf(category: CategoryRow): string {
-  return category.name || category.slug || String(category.id)
+  return String(category.name || category.slug || category.id)
 }
 
 function isCategoryLocale(code: string): code is CategoryLocale {
@@ -190,27 +202,41 @@ interface JoinTable {
 }
 
 function joinTableOf(strapi: Core.Strapi): JoinTable {
-  const attribute = strapi.db.metadata.get(ARTICLE_UID).attributes.category as {
-    joinTable?: { name: string; joinColumn: { name: string }; inverseJoinColumn: { name: string } }
-  }
-  if (!attribute.joinTable) {
+  const attribute: unknown = strapi.db.metadata.get(ARTICLE_UID).attributes.category
+  const joinTable = fieldOf(attribute, 'joinTable', ARTICLE_UID)
+  if (!joinTable) {
     throw new Error('consolidate-categories: article.category has no join table')
   }
+  const nameOf = (value: unknown): string => textOf(fieldOf(value, 'name', ARTICLE_UID))
   return {
-    name: attribute.joinTable.name,
-    articleColumn: attribute.joinTable.joinColumn.name,
-    categoryColumn: attribute.joinTable.inverseJoinColumn.name,
+    name: nameOf(joinTable),
+    articleColumn: nameOf(fieldOf(joinTable, 'joinColumn', ARTICLE_UID)),
+    categoryColumn: nameOf(fieldOf(joinTable, 'inverseJoinColumn', ARTICLE_UID)),
   }
 }
 
-async function loadDocuments(strapi: Core.Strapi, defaultLocale: string) {
-  const rows = (await strapi.db.query(CATEGORY_UID).findMany({
+function categoryRowOf(row: unknown): CategoryRow {
+  const read = (field: keyof CategoryRow): unknown => fieldOf(row, field, CATEGORY_UID)
+  return {
+    id: read('id'),
+    documentId: read('documentId'),
+    locale: read('locale'),
+    name: read('name'),
+    slug: read('slug'),
+    description: read('description'),
+    featured: read('featured'),
+    order: read('order'),
+  }
+}
+
+async function loadDocuments(strapi: Core.Strapi, defaultLocale: unknown) {
+  const rows: unknown[] = await strapi.db.query(CATEGORY_UID).findMany({
     select: ['id', 'documentId', 'locale', 'name', 'slug', 'description', 'featured', 'order'],
     orderBy: { id: 'asc' },
-  })) as CategoryRow[]
+  })
 
-  const documents = new Map<string, CategoryDocument>()
-  for (const row of rows) {
+  const documents = new Map<unknown, CategoryDocument>()
+  for (const row of rows.map(categoryRowOf)) {
     const document = documents.get(row.documentId)
     if (!document) {
       documents.set(row.documentId, { documentId: row.documentId, main: row, rows: [row] })
@@ -234,7 +260,7 @@ async function relinkByLocale(strapi: Core.Strapi, joinTable: JoinTable): Promis
   const articleTable = strapi.db.metadata.get(ARTICLE_UID).tableName
   const categoryTable = strapi.db.metadata.get(CATEGORY_UID).tableName
 
-  const links = (await knex(joinTable.name)
+  const links: unknown[] = await knex(joinTable.name)
     .join(
       `${articleTable} as article`,
       `article.id`,
@@ -250,17 +276,19 @@ async function relinkByLocale(strapi: Core.Strapi, joinTable: JoinTable): Promis
       `${joinTable.name}.id as linkId`,
       'article.locale as locale',
       'category.document_id as documentId'
-    )) as { linkId: number; locale: string; documentId: string }[]
+    )
 
   let relinked = 0
   for (const link of links) {
-    const target = await knex(categoryTable)
-      .where({ document_id: link.documentId, locale: link.locale })
+    const documentId = fieldOf(link, 'documentId', joinTable.name)
+    const locale = fieldOf(link, 'locale', joinTable.name)
+    const target: unknown = await knex(categoryTable)
+      .where({ document_id: documentId, locale })
       .first('id')
     if (!target) continue
     await knex(joinTable.name)
-      .where('id', link.linkId)
-      .update({ [joinTable.categoryColumn]: target.id })
+      .where({ id: fieldOf(link, 'linkId', joinTable.name) })
+      .update({ [joinTable.categoryColumn]: fieldOf(target, 'id', CATEGORY_UID) })
     relinked += 1
   }
   return relinked
@@ -287,24 +315,28 @@ export async function consolidateCategories(strapi: Core.Strapi): Promise<Consol
     relinked: 0,
     untouched: [],
   }
-  const categories = strapi.documents(CATEGORY_UID)
+  const categories: Documents = strapi.documents(CATEGORY_UID)
   const joinTable = joinTableOf(strapi)
   const knex = strapi.db.connection
-  const localesService = strapi.plugin('i18n').service('locales')
+  const localesService: unknown = strapi.plugin('i18n').service('locales')
 
-  const defaultLocale: string = await localesService.getDefaultLocale()
+  const defaultLocale = await storedDefaultLocale(strapi)
   // Spanish content goes in the default locale unless it is English itself.
   const mainLocale: CategoryLocale = defaultLocale === 'en' ? 'en' : 'es'
-  const otherLocales = ((await localesService.find()) as { code: string }[])
-    .map((locale) => locale.code)
-    .filter((code): code is CategoryLocale => isCategoryLocale(code) && code !== defaultLocale)
+  const configured = await callMethod(localesService, 'find', LOCALES_SERVICE)
+  const otherLocales = listOf(configured, LOCALES_SERVICE)
+    .map((locale) => fieldOf(locale, 'code', LOCALES_SERVICE))
+    .filter(
+      (code): code is CategoryLocale =>
+        typeof code === 'string' && isCategoryLocale(code) && code !== defaultLocale
+    )
 
   const existing = await loadDocuments(strapi, defaultLocale)
   // BogDev's redesign, not Micelio's: only an instance that already has one of
   // these categories (or a legacy name they absorb) is consolidated. A new
   // instance keeps its own categories and never gets BogDev's (#74).
   if (!existing.some(({ main }) => isTargetOrSource(keyOf(main)))) return report
-  const claimed = new Set<string>()
+  const claimed = new Set<unknown>()
 
   for (const target of CATEGORY_TARGETS) {
     const matches = existing.filter(
@@ -315,14 +347,14 @@ export async function consolidateCategories(strapi: Core.Strapi): Promise<Consol
       matches.find(({ main }) => keyOf(main) === target.slug) ??
       matches[0]
 
-    let documentId: string
-    let keeperId: number
+    let documentId: unknown
+    let keeperId: unknown
     // `featured` is set when the document is created or consolidated for the first time (its
     // `order` is still empty); after that it is the editor's. Existing documents got the flag
     // of their former `pillar` from the boot migration `category-pillar-to-featured`.
     const mainFields = {
       ...fieldsOf(target, mainLocale),
-      ...(target.featured && (!keeper || keeper.main.order == null) ? { featured: true } : {}),
+      ...(target.featured && (!keeper || keeper.main.order === null) ? { featured: true } : {}),
     }
     if (keeper) {
       documentId = keeper.documentId
@@ -334,12 +366,12 @@ export async function consolidateCategories(strapi: Core.Strapi): Promise<Consol
     } else {
       // Category belongs to a site, and a boot step has no request to take it from.
       const site = await defaultSiteRelation(strapi)
-      const created = await categories.create({
+      const created: unknown = await categories.create({
         locale: defaultLocale,
         data: { ...mainFields, site },
       })
-      documentId = created.documentId
-      keeperId = created.id as number
+      documentId = fieldOf(created, 'documentId', CATEGORY_UID)
+      keeperId = fieldOf(created, 'id', CATEGORY_UID)
       report.created.push(target.slug)
     }
 
@@ -358,7 +390,7 @@ export async function consolidateCategories(strapi: Core.Strapi): Promise<Consol
       await knex(joinTable.name)
         .whereIn(
           joinTable.categoryColumn,
-          match.rows.map((row) => row.id)
+          match.rows.map((row) => Number(row.id))
         )
         .update({ [joinTable.categoryColumn]: keeperId })
       await categories.delete({ documentId: match.documentId, locale: '*' })
@@ -373,7 +405,7 @@ export async function consolidateCategories(strapi: Core.Strapi): Promise<Consol
         await knex(joinTable.name)
           .whereIn(
             joinTable.categoryColumn,
-            document.rows.map((row) => row.id)
+            document.rows.map((row) => Number(row.id))
           )
           .del()
       )

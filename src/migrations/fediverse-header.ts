@@ -1,5 +1,8 @@
-import type { Core, UID } from '@strapi/strapi'
+import type { Core } from '@strapi/strapi'
 import { SITE_UID } from '@micelio/strapi-plugin-core/strapi-server'
+import { storedDefaultLocale } from '../utils/i18n-locales'
+import { isRecord } from '../utils/shape'
+import { fieldOf } from './stored-value'
 
 const GLOBAL_UID = 'api::global.global'
 
@@ -12,9 +15,10 @@ const MEDIA_RELATIONS_TABLE = 'files_related_mph'
 /** The `global` field that #307 removed from the schema. */
 const REMOVED_FIELD = 'fediverseHeader'
 
-interface Fediverse {
-  id: number
-  header?: { id: number } | null
+/** The Document Service calls this migration makes. What it passes as stored stays `unknown`. */
+interface Documents {
+  findFirst(params: Record<string, unknown>): Promise<unknown>
+  update(params: Record<string, unknown>): Promise<unknown>
 }
 
 /**
@@ -36,54 +40,50 @@ interface Fediverse {
  * @returns `1` when an image was copied, otherwise `0`.
  */
 export async function migrateFediverseHeader(strapi: Core.Strapi): Promise<number> {
-  const global = (await strapi.db.query(GLOBAL_UID).findOne({ select: ['id'] })) as {
-    id: number
-  } | null
+  const global: unknown = await strapi.db.query(GLOBAL_UID).findOne({ select: ['id'] })
   if (!global) return 0
+  const globalId = fieldOf(global, 'id', GLOBAL_UID)
 
   const connection = strapi.db.connection
-  const relation = (await connection(MEDIA_RELATIONS_TABLE)
-    .where({ related_type: GLOBAL_UID, related_id: global.id, field: REMOVED_FIELD })
+  const relation: unknown = await connection(MEDIA_RELATIONS_TABLE)
+    .where({ related_type: GLOBAL_UID, related_id: globalId, field: REMOVED_FIELD })
     .orderBy('order', 'asc')
-    .first()) as { file_id: number } | undefined
+    .first()
   if (!relation) return 0
 
-  const defaultLocale = (await (
-    strapi.plugin('i18n').service('locales') as { getDefaultLocale: () => Promise<string> }
-  ).getDefaultLocale()) as string
-  const settings = strapi.documents(SITE_UID as UID.ContentType)
-  // The host's types do not know the component's attributes.
-  type Query = NonNullable<Parameters<typeof settings.findFirst>[0]>
-  const site = (await settings.findFirst({
+  const defaultLocale = await storedDefaultLocale(strapi)
+  const settings: Documents = strapi.documents(SITE_UID)
+  const site: unknown = await settings.findFirst({
     filters: { isDefault: true },
     locale: defaultLocale,
     populate: { fediverse: { populate: { header: true } } },
-  } as unknown as Query)) as { documentId: string; fediverse?: Fediverse | null } | null
+  })
   if (!site) return 0
 
-  const file = await connection('files').where({ id: relation.file_id }).first('id')
+  const fileId = fieldOf(relation, 'file_id', MEDIA_RELATIONS_TABLE)
+  const file: unknown = await connection('files').where({ id: fileId }).first('id')
   const drop = () =>
     connection(MEDIA_RELATIONS_TABLE)
-      .where({ related_type: GLOBAL_UID, related_id: global.id, field: REMOVED_FIELD })
+      .where({ related_type: GLOBAL_UID, related_id: globalId, field: REMOVED_FIELD })
       .delete()
 
   // A relation whose file is gone is left as it is: there is nothing to copy, and the next boot
   // looks again.
   if (!file) return 0
-  if (site.fediverse?.header) {
+  const stored = fieldOf(site, 'fediverse', SITE_UID)
+  const component = isRecord(stored) ? stored : null
+  if (component?.header) {
     await drop()
     return 0
   }
 
   // The component keeps its other fields: only `header` is given for an existing one.
-  type Data = NonNullable<Parameters<typeof settings.update>[0]['data']>
-  const fediverse = site.fediverse
-    ? { id: site.fediverse.id, header: file.id }
-    : { header: file.id }
+  const header = fieldOf(file, 'id', 'files')
+  const fediverse = component ? { id: component.id, header } : { header }
   await settings.update({
-    documentId: site.documentId,
+    documentId: fieldOf(site, 'documentId', SITE_UID),
     locale: defaultLocale,
-    data: { fediverse } as unknown as Data,
+    data: { fediverse },
   })
   await drop()
   return 1

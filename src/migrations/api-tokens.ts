@@ -1,7 +1,10 @@
 import type { Core } from '@strapi/strapi'
 import { READ_ACTIONS as MICELIO_READ_ACTIONS } from '@micelio/strapi-plugin-core/strapi-server'
+import { callMethod, listOf } from '../utils/shape'
+import { fieldOf } from './stored-value'
 
 const TOKEN_UID = 'admin::api-token'
+const ENCRYPTION_SERVICE = 'admin::encryption'
 
 /** A Custom API token an instance creates from an environment variable. */
 export interface EnvToken {
@@ -108,20 +111,6 @@ const MIN_KEY_LENGTH = 32
 /** `disabled`: the variable is unset; `created`, `updated`: the token was written; `unchanged`: key and permissions already match. */
 export type EnvTokenReport = 'disabled' | 'created' | 'updated' | 'unchanged'
 
-interface TokenRow {
-  id: number
-  accessKey: string
-  type: string
-  permissions?: { action: string }[]
-}
-
-interface TokenService {
-  hash(accessKey: string): string
-  getByName(name: string): Promise<{ id: number } | null>
-  create(attributes: Record<string, unknown>): Promise<{ id: number }>
-  update(id: number, attributes: Record<string, unknown>): Promise<unknown>
-}
-
 /**
  * When the token's variable is set, makes sure a Custom API token with that
  * name exists whose access key is the variable's value, with exactly its
@@ -148,42 +137,47 @@ export async function ensureEnvToken(
 
   const { permissions } = token
 
-  const tokens = strapi.service(TOKEN_UID) as unknown as TokenService
-  const hashed = tokens.hash(accessKey)
+  const tokens: unknown = strapi.service(TOKEN_UID)
+  const hashed = callMethod(tokens, 'hash', TOKEN_UID, accessKey)
+  const encryption: unknown = strapi.service(ENCRYPTION_SERVICE)
   const keyFields = {
     accessKey: hashed,
-    encryptedKey: strapi.service('admin::encryption').encrypt(accessKey),
+    encryptedKey: callMethod(encryption, 'encrypt', ENCRYPTION_SERVICE, accessKey),
   }
 
-  const existing = await tokens.getByName(token.name)
+  const existing: unknown = await callMethod(tokens, 'getByName', TOKEN_UID, token.name)
   if (!existing) {
-    const created = await tokens.create({
+    const created: unknown = await callMethod(tokens, 'create', TOKEN_UID, {
       name: token.name,
       description: token.description,
       type: 'custom',
       lifespan: null,
       permissions,
     })
-    await strapi.db.query(TOKEN_UID).update({ where: { id: created.id }, data: keyFields })
+    const id = fieldOf(created, 'id', TOKEN_UID)
+    await strapi.db.query(TOKEN_UID).update({ where: { id }, data: keyFields })
     return 'created'
   }
 
-  const row = (await strapi.db.query(TOKEN_UID).findOne({
-    where: { id: existing.id },
+  const row: unknown = await strapi.db.query(TOKEN_UID).findOne({
+    where: { id: fieldOf(existing, 'id', TOKEN_UID) },
     populate: ['permissions'],
-  })) as TokenRow
-  const actions = (row.permissions ?? []).map((permission) => permission.action).sort()
+  })
+  const granted = listOf(fieldOf(row, 'permissions', TOKEN_UID) ?? [], TOKEN_UID)
+  const actions = granted.map((permission) => fieldOf(permission, 'action', TOKEN_UID)).sort()
   const samePermissions =
-    row.type === 'custom' &&
+    fieldOf(row, 'type', TOKEN_UID) === 'custom' &&
     actions.length === permissions.length &&
     [...permissions].sort().every((action, index) => actions[index] === action)
-  if (row.accessKey === hashed && samePermissions) return 'unchanged'
+  const sameKey = fieldOf(row, 'accessKey', TOKEN_UID) === hashed
+  if (sameKey && samePermissions) return 'unchanged'
 
+  const id = fieldOf(row, 'id', TOKEN_UID)
   if (!samePermissions) {
-    await tokens.update(row.id, { type: 'custom', permissions })
+    await callMethod(tokens, 'update', TOKEN_UID, id, { type: 'custom', permissions })
   }
-  if (row.accessKey !== hashed) {
-    await strapi.db.query(TOKEN_UID).update({ where: { id: row.id }, data: keyFields })
+  if (!sameKey) {
+    await strapi.db.query(TOKEN_UID).update({ where: { id }, data: keyFields })
   }
   return 'updated'
 }

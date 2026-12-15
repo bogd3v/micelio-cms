@@ -1,11 +1,13 @@
 import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import type { Core } from '@strapi/strapi'
+import type { Core, UID } from '@strapi/strapi'
 import { SITE_UID } from '@micelio/strapi-plugin-core/strapi-server'
 import { ABOUT_UID, ARTICLE_UID, AUTHOR_UID, PAGE_UID } from '../constants/uids'
 import { defaultSiteDocumentId, defaultSiteRelation } from '../utils/default-site'
 import { frontendBaseUrl } from '../utils/frontend-url'
+import { callMethod, isRecord, listOf } from '../utils/shape'
+import { fieldOf } from './stored-value'
 import {
   coverSvg,
   DEMO_ABOUT,
@@ -32,19 +34,25 @@ const MARKER = { type: 'core', name: 'migrations', key: 'demo-seed' }
 const VERSION = 1
 // `true` and `static` write the same site; `landing` also makes the showcase page the home page.
 const DEMO_PROFILES = ['true', 'static', 'landing']
+const UPLOAD_SERVICE = "the upload plugin's upload service"
+const LOCALES_SERVICE = "the i18n plugin's locales service"
 
 /** `disabled`: not a demo profile; `already-applied`: the marker exists; `skipped-existing-content`: articles exist; `applied`: demo content written. */
 export type DemoSeedReport = 'disabled' | 'applied' | 'skipped-existing-content' | 'already-applied'
 
-type AnyData = Record<string, unknown>
+/** The Document Service calls the seed makes. What it passes as answered stays `unknown`. */
+interface Documents {
+  create(params: Record<string, unknown>): Promise<unknown>
+  update(params: Record<string, unknown>): Promise<unknown>
+  findFirst(params?: Record<string, unknown>): Promise<unknown>
+}
+
 // The Document Service's generated types require every field; the demo sets
 // the ones it needs and lets the defaults fill the rest.
-const documents = (strapi: Core.Strapi, uid: string) =>
-  strapi.documents(uid as never) as unknown as {
-    create(params: AnyData): Promise<{ documentId: string; id: number }>
-    update(params: AnyData): Promise<unknown>
-    findFirst(params?: AnyData): Promise<{ documentId: string } | null>
-  }
+const documents = (strapi: Core.Strapi, uid: UID.ContentType): Documents => strapi.documents(uid)
+
+/** The `documentId` of an entry the Document Service answered. */
+const documentIdOf = (entry: unknown, uid: string): unknown => fieldOf(entry, 'documentId', uid)
 
 async function uploadFile(
   strapi: Core.Strapi,
@@ -58,14 +66,14 @@ async function uploadFile(
   try {
     await writeFile(filepath, content)
     const { size } = await stat(filepath)
-    const [file] = await strapi
-      .plugin('upload')
-      .service('upload')
-      .upload({
-        files: { filepath, originalFilename: filename, mimetype, size },
-        data: { fileInfo: { name: filename, alternativeText: '', caption } },
-      })
-    return file.id
+    const service: unknown = strapi.plugin('upload').service('upload')
+    const uploaded = await callMethod(service, 'upload', UPLOAD_SERVICE, {
+      files: { filepath, originalFilename: filename, mimetype, size },
+      data: { fileInfo: { name: filename, alternativeText: '', caption } },
+    })
+    const [file] = listOf(uploaded, UPLOAD_SERVICE)
+    // File ids are integers, so `Number` gives back what the service answered.
+    return Number(fieldOf(file, 'id', UPLOAD_SERVICE))
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
@@ -76,10 +84,11 @@ const uploadSvg = (strapi: Core.Strapi, name: string, svg: string, caption = '')
 
 /** Makes sure every demo locale exists; the demo is bilingual. */
 async function ensureLocales(strapi: Core.Strapi): Promise<void> {
-  const locales = strapi.plugin('i18n').service('locales')
+  const locales: unknown = strapi.plugin('i18n').service('locales')
   for (const code of DEMO_LOCALES) {
-    if (!(await locales.findByCode(code))) {
-      await locales.create({ code, name: code === 'es' ? 'Spanish (es)' : 'English (en)' })
+    if (!(await callMethod(locales, 'findByCode', LOCALES_SERVICE, code))) {
+      const name = code === 'es' ? 'Spanish (es)' : 'English (en)'
+      await callMethod(locales, 'create', LOCALES_SERVICE, { code, name })
     }
   }
 }
@@ -135,7 +144,7 @@ export async function seedDemoContent(strapi: Core.Strapi): Promise<DemoSeedRepo
 
   // Category and tag belong to a site, and the seed has no request to take it from.
   const site = await defaultSiteRelation(strapi)
-  const categoryIds: Record<string, string> = {}
+  const categoryIds: Record<string, unknown> = {}
   for (const category of DEMO_CATEGORIES) {
     const display = {
       slug: category.slug,
@@ -147,31 +156,33 @@ export async function seedDemoContent(strapi: Core.Strapi): Promise<DemoSeedRepo
       locale: main,
       data: { ...display, ...category.text[main], site },
     })
+    const documentId = documentIdOf(created, CATEGORY_UID)
     for (const locale of others) {
       await documents(strapi, CATEGORY_UID).update({
-        documentId: created.documentId,
+        documentId,
         locale,
         // Non-localized, but a new localization is validated with it.
         data: { ...display, ...category.text[locale] },
       })
     }
-    categoryIds[category.slug] = created.documentId
+    categoryIds[category.slug] = documentId
   }
 
-  const tagIds: Record<string, string> = {}
+  const tagIds: Record<string, unknown> = {}
   for (const tag of DEMO_TAGS) {
     const created = await documents(strapi, TAG_UID).create({
       locale: main,
       data: { slug: tag.slug, name: tag.name[main], site },
     })
+    const documentId = documentIdOf(created, TAG_UID)
     for (const locale of others) {
       await documents(strapi, TAG_UID).update({
-        documentId: created.documentId,
+        documentId,
         locale,
         data: { slug: tag.slug, name: tag.name[locale] },
       })
     }
-    tagIds[tag.slug] = created.documentId
+    tagIds[tag.slug] = documentId
   }
 
   for (const article of DEMO_ARTICLES) {
@@ -179,7 +190,7 @@ export async function seedDemoContent(strapi: Core.Strapi): Promise<DemoSeedRepo
     const dataFor = (locale: DemoLocale) => ({
       ...article.text[locale],
       cover,
-      author: author.documentId,
+      author: documentIdOf(author, AUTHOR_UID),
       category: categoryIds[article.category],
       tags: article.tags.map((slug) => tagIds[slug]),
     })
@@ -188,9 +199,10 @@ export async function seedDemoContent(strapi: Core.Strapi): Promise<DemoSeedRepo
       status: 'published',
       data: dataFor(main),
     })
+    const documentId = documentIdOf(created, ARTICLE_UID)
     for (const locale of others) {
       await documents(strapi, ARTICLE_UID).update({
-        documentId: created.documentId,
+        documentId,
         locale,
         status: 'published',
         data: dataFor(locale),
@@ -198,7 +210,8 @@ export async function seedDemoContent(strapi: Core.Strapi): Promise<DemoSeedRepo
     }
   }
 
-  let aboutId = (await documents(strapi, ABOUT_UID).findFirst())?.documentId
+  const about = await documents(strapi, ABOUT_UID).findFirst()
+  let aboutId = isRecord(about) ? about.documentId : undefined
   await forEachLocale(async (locale) => {
     const data = {
       title: DEMO_ABOUT[locale].title,
@@ -208,7 +221,7 @@ export async function seedDemoContent(strapi: Core.Strapi): Promise<DemoSeedRepo
       // Updating a locale the document does not have yet creates that localization.
       await documents(strapi, ABOUT_UID).update({ documentId: aboutId, locale, data })
     } else {
-      aboutId = (await documents(strapi, ABOUT_UID).create({ locale, data })).documentId
+      aboutId = documentIdOf(await documents(strapi, ABOUT_UID).create({ locale, data }), ABOUT_UID)
     }
   })
 
@@ -229,7 +242,7 @@ export async function seedDemoContent(strapi: Core.Strapi): Promise<DemoSeedRepo
 }
 
 /** A published page with every section of the catalog, in both languages (#75). */
-async function seedShowcasePage(strapi: Core.Strapi, category: string): Promise<string> {
+async function seedShowcasePage(strapi: Core.Strapi, category: string): Promise<unknown> {
   const [main, ...others] = DEMO_LOCALES
   const palettes = DEMO_ARTICLES.map((article) => article.palette)
   const hills = palettes.map(([, hill]) => hill)
@@ -239,17 +252,18 @@ async function seedShowcasePage(strapi: Core.Strapi, category: string): Promise<
       await uploadSvg(strapi, `showcase-${index + 1}`, coverSvg(palette), `Season ${index + 1}`)
     )
   }
-  const shapes = ['circle', 'square', 'triangle'] as const
-  const icons = [] as number[]
-  const logos = [] as number[]
-  for (const [index, shape] of shapes.entries()) {
-    icons.push(await uploadSvg(strapi, `icon-${shape}`, iconSvg(String(hills[index]), shape)))
-    logos.push(await uploadSvg(strapi, `logo-${shape}`, iconSvg('#5a5a5a', shape)))
-  }
+  /** The icon and the logo of a shape, uploaded in that order. */
+  const uploadShape = async (shape: 'circle' | 'square' | 'triangle', fill: string) => ({
+    icon: await uploadSvg(strapi, `icon-${shape}`, iconSvg(fill, shape)),
+    logo: await uploadSvg(strapi, `logo-${shape}`, iconSvg('#5a5a5a', shape)),
+  })
+  const circle = await uploadShape('circle', String(hills[0]))
+  const square = await uploadShape('square', String(hills[1]))
+  const triangle = await uploadShape('triangle', String(hills[2]))
   const media: ShowcaseMedia = {
     hero: Number(gallery[0]),
-    icons: icons as ShowcaseMedia['icons'],
-    logos: logos as ShowcaseMedia['logos'],
+    icons: [circle.icon, square.icon, triangle.icon],
+    logos: [circle.logo, square.logo, triangle.logo],
     gallery,
     poster: Number(gallery[1]),
     model: await uploadFile(strapi, 'triangle.gltf', triangleGltf(), 'model/gltf+json'),
@@ -268,13 +282,14 @@ async function seedShowcasePage(strapi: Core.Strapi, category: string): Promise<
     status: 'published',
     data: { ...dataFor(main), site },
   })
+  const documentId = documentIdOf(created, PAGE_UID)
   for (const locale of others) {
     await documents(strapi, PAGE_UID).update({
-      documentId: created.documentId,
+      documentId,
       locale,
       status: 'published',
       data: dataFor(locale),
     })
   }
-  return created.documentId
+  return documentId
 }

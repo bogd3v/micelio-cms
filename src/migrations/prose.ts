@@ -1,4 +1,7 @@
 import type { Core } from '@strapi/strapi'
+import type { Knex } from 'knex'
+import { isRecord } from '../utils/shape'
+import { fieldOf, textOf } from './stored-value'
 
 // Self-contained on purpose (`AGENTS.md`, "Where code goes"): the names, the vocabulary defaults and
 // the heading rule are copied here so this migration keeps working when the code it migrated away
@@ -41,11 +44,9 @@ export interface ProseMigrationReport {
 
 /** A row of the page's dynamic zone join table. */
 interface ZoneLink {
-  id: number
-  entity: number
+  id: unknown
   component: number
-  type: string
-  order: number
+  type: unknown
 }
 
 /** The columns of the page's dynamic zone join table, read from Strapi's metadata. */
@@ -56,24 +57,6 @@ interface ZoneTable {
   type: string
   field: string
   order: string
-}
-
-/** The stored row of a `section.rich-text`. */
-interface RetiredRow {
-  id: number
-  blockId?: string | null
-  body?: string | null
-  tone?: string | null
-  align?: string | null
-}
-
-/** The page version a link belongs to. */
-interface PageRow {
-  id: number
-  documentId: string
-  slug?: string | null
-  locale?: string | null
-  publishedAt?: string | Date | null
 }
 
 const PAGE_UID = 'api::page.page'
@@ -113,52 +96,62 @@ export async function migrateRichTextToProse(strapi: Core.Strapi): Promise<Prose
   const table = zoneTableOf(strapi)
   const knex = strapi.db.connection
 
-  const retired = (await knex(table.name)
+  const retired: unknown[] = await knex(table.name)
     .distinct(table.entity)
-    .where({ [table.type]: RETIRED_UID, [table.field]: ZONE })) as Record<string, number>[]
-  const entities = retired.map((row) => Number(row[table.entity])).sort((a, b) => a - b)
+    .where({ [table.type]: RETIRED_UID, [table.field]: ZONE })
+  const entities = retired
+    .map((row) => Number(fieldOf(row, table.entity, table.name)))
+    .sort((a, b) => a - b)
 
   for (const entityId of entities) {
-    const page = (await strapi.db.query(PAGE_UID).findOne({
+    const found: unknown = await strapi.db.query(PAGE_UID).findOne({
       select: ['id', 'documentId', 'slug', 'locale', 'publishedAt'],
       where: { id: entityId },
-    })) as PageRow | null
+    })
+    const page = isRecord(found) ? found : null
 
-    await strapi.db.transaction(async ({ trx }) => {
-      const links = (
-        (await trx(table.name)
-          .select(
-            'id',
-            `${table.entity} as entity`,
-            `${table.component} as component`,
-            `${table.type} as type`,
-            `${table.order} as order`
-          )
-          .where({ [table.entity]: entityId, [table.field]: ZONE })
-          .orderBy([
-            { column: table.order, order: 'asc' },
-            { column: 'id', order: 'asc' },
-          ])) as ZoneLink[]
-      ).map((link) => ({ ...link, component: Number(link.component) }))
+    await strapi.db.transaction(async ({ trx }: { trx: Knex.Transaction }) => {
+      const stored: unknown[] = await trx(table.name)
+        .select(
+          'id',
+          `${table.entity} as entity`,
+          `${table.component} as component`,
+          `${table.type} as type`,
+          `${table.order} as order`
+        )
+        .where({ [table.entity]: entityId, [table.field]: ZONE })
+        .orderBy([
+          { column: table.order, order: 'asc' },
+          { column: 'id', order: 'asc' },
+        ])
+      const links: ZoneLink[] = stored.map((link) => ({
+        id: fieldOf(link, 'id', table.name),
+        component: Number(fieldOf(link, 'component', table.name)),
+        type: fieldOf(link, 'type', table.name),
+      }))
 
       for (const [position, link] of links.entries()) {
         if (link.type !== RETIRED_UID) continue
-        const row = (await strapi.db.query(RETIRED_UID).findOne({
+        const answered: unknown = await strapi.db.query(RETIRED_UID).findOne({
           where: { id: link.component },
-        })) as RetiredRow | null
-        const created = (await strapi.db.query(PROSE_UID).create({
+        })
+        const row = isRecord(answered) ? answered : null
+        const created: unknown = await strapi.db.query(PROSE_UID).create({
           data: { blockId: row?.blockId ?? null, body: row?.body ?? null },
-        })) as { id: number }
+        })
         await trx(table.name)
           .where({ id: link.id })
-          .update({ [table.component]: created.id, [table.type]: PROSE_UID })
+          .update({
+            [table.component]: fieldOf(created, 'id', PROSE_UID),
+            [table.type]: PROSE_UID,
+          })
         if (row) await strapi.db.query(RETIRED_UID).delete({ where: { id: row.id } })
         report.migrated += 1
 
         const entry: ProseEntry = {
-          documentId: page?.documentId ?? `#${entityId}`,
-          slug: page?.slug ?? '',
-          locale: page?.locale ?? '',
+          documentId: textOf(page?.documentId ?? `#${entityId}`),
+          slug: textOf(page?.slug ?? ''),
+          locale: textOf(page?.locale ?? ''),
           status: page?.publishedAt ? 'published' : 'draft',
           position,
         }
@@ -189,24 +182,20 @@ export async function migrateRichTextToProse(strapi: Core.Strapi): Promise<Prose
 }
 
 function zoneTableOf(strapi: Core.Strapi): ZoneTable {
-  const attribute = strapi.db.metadata.get(PAGE_UID).attributes[ZONE] as unknown as {
-    joinTable?: {
-      name: string
-      joinColumn: { name: string }
-      morphColumn: { idColumn: { name: string }; typeColumn: { name: string } }
-      on?: Record<string, unknown>
-      orderBy?: Record<string, unknown>
-    }
-  }
-  const joinTable = attribute.joinTable
+  const attribute: unknown = strapi.db.metadata.get(PAGE_UID).attributes[ZONE]
+  const joinTable = fieldOf(attribute, 'joinTable', PAGE_UID)
   if (!joinTable) throw new Error(`[prose] ${PAGE_UID}.${ZONE} has no join table`)
+  const nameOf = (column: unknown): string => textOf(fieldOf(column, 'name', PAGE_UID))
+  const morph = fieldOf(joinTable, 'morphColumn', PAGE_UID)
+  const on = fieldOf(joinTable, 'on', PAGE_UID) ?? { field: ZONE }
+  const orderBy = fieldOf(joinTable, 'orderBy', PAGE_UID) ?? { order: 'asc' }
   return {
-    name: joinTable.name,
-    entity: joinTable.joinColumn.name,
-    component: joinTable.morphColumn.idColumn.name,
-    type: joinTable.morphColumn.typeColumn.name,
-    field: String(Object.keys(joinTable.on ?? { field: ZONE })[0]),
-    order: String(Object.keys(joinTable.orderBy ?? { order: 'asc' })[0]),
+    name: nameOf(joinTable),
+    entity: nameOf(fieldOf(joinTable, 'joinColumn', PAGE_UID)),
+    component: nameOf(fieldOf(morph, 'idColumn', PAGE_UID)),
+    type: nameOf(fieldOf(morph, 'typeColumn', PAGE_UID)),
+    field: String(Object.keys(on)[0]),
+    order: String(Object.keys(orderBy)[0]),
   }
 }
 
@@ -285,6 +274,8 @@ function describeEntry(entry: ProseEntry): string {
 }
 
 /** A stored `tone` or `align` other than the vocabulary's default, or `null` when not set. */
-function setValue(value: string | null | undefined, byDefault: string): string | null {
-  return value === null || value === undefined || value === '' || value === byDefault ? null : value
+function setValue(value: unknown, byDefault: string): string | null {
+  return value === null || value === undefined || value === '' || value === byDefault
+    ? null
+    : textOf(value)
 }
