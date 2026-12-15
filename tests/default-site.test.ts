@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from '@jest/globals'
 import { SITE_UID } from '@micelio/strapi-plugin-core/strapi-server'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { defaultSiteRelation } from '../src/utils/default-site'
+import { locales as i18nLocales, rowsOf } from './helpers/typed-reads'
 
 describe('The default site, for entries created outside a request', () => {
   beforeAll(async () => {
@@ -12,17 +13,17 @@ describe('The default site, for entries created outside a request', () => {
     await cleanupStrapi()
   })
 
-  const sites = () => strapi.db.query(SITE_UID)
+  const sites = () => rowsOf<{ id: number }>(SITE_UID)
 
   it('names the row of the site with isDefault, which the core creates at boot', async () => {
     const site = await sites().findOne({ where: { isDefault: true } })
 
     expect(site).not.toBeNull()
-    expect(await defaultSiteRelation(strapi)).toEqual({ id: site.id })
+    expect(await defaultSiteRelation(strapi)).toEqual({ id: site!.id })
   })
 
   it('lets a category be created in a locale the default site has no row in', async () => {
-    const locales = strapi.plugin('i18n').service('locales')
+    const locales = i18nLocales()
     if (!(await locales.findByCode('es'))) {
       await locales.create({ code: 'es', name: 'Spanish (es)' })
     }
@@ -32,11 +33,11 @@ describe('The default site, for entries created outside a request', () => {
       data: { name: 'Huerta', slug: 'huerta', site: await defaultSiteRelation(strapi) },
     })
 
-    const row = await strapi.db.query('plugin::micelio.category').findOne({
+    const row = await rowsOf<{ site: { isDefault: boolean } }>('plugin::micelio.category').findOne({
       where: { documentId: category.documentId, locale: 'es' },
       populate: { site: true },
     })
-    expect(row.site.isDefault).toBe(true)
+    expect(row!.site.isDefault).toBe(true)
   })
 
   it('refuses to guess when no site is the default', async () => {

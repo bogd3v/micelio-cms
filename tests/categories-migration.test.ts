@@ -10,12 +10,19 @@ import {
 } from '../src/migrations/consolidate-categories'
 import type { Modules } from '@strapi/strapi'
 import { defaultSiteRelation } from '../src/utils/default-site'
+import { elementAt } from './helpers/elements'
+import { locales as i18nLocales, rowsOf, type Answer } from './helpers/typed-reads'
 
 const CATEGORY = 'plugin::micelio.category'
 const ARTICLE = 'api::article.article'
 
 type Article = { documentId: string; title?: string | null }
 type Status = 'draft' | 'published'
+
+/** The body of `GET /api/categories`: the fields the test reads. */
+interface CategoryList {
+  data: (Record<string, unknown> & { name: string })[]
+}
 
 /** The join table of a many-to-one relation, as the database metadata describes it. */
 interface JoinTable {
@@ -49,9 +56,10 @@ async function linkEnglishRows(article: Article, categoryRowId: number | string)
   const { joinTable } = strapi.db.metadata.get(ARTICLE).attributes.category as unknown as {
     joinTable: JoinTable
   }
-  const rows = await strapi.db
-    .query(ARTICLE)
-    .findMany({ where: { documentId: article.documentId, locale: 'en' }, select: ['id'] })
+  const rows = await rowsOf<{ id: number }>(ARTICLE).findMany({
+    where: { documentId: article.documentId, locale: 'en' },
+    select: ['id'],
+  })
   await strapi.db
     .connection(joinTable.name)
     .whereIn(
@@ -101,7 +109,7 @@ describe('consolidateCategories', () => {
     await setupStrapi()
 
     // Like production: Spanish is the default locale and English is also configured.
-    const locales = strapi.plugin('i18n').service('locales')
+    const locales = i18nLocales()
     if (!(await locales.findByCode('es'))) {
       await locales.create({ code: 'es', name: 'Spanish (es)' })
     }
@@ -221,7 +229,9 @@ describe('consolidateCategories', () => {
   it('fills and translates categories consolidated before localization and the new fields', async () => {
     // Production ran the first version of the migration: right slugs, Spanish only,
     // no new fields, and English articles pointing at the Spanish rows.
-    const ia = await strapi.db.query(CATEGORY).findOne({ where: { slug: 'ia', locale: 'es' } })
+    const ia = (await rowsOf<{ id: number }>(CATEGORY).findOne({
+      where: { slug: 'ia', locale: 'es' },
+    }))!
     await linkEnglishRows(articles.rag, ia.id)
     await strapi.db.query(CATEGORY).deleteMany({ where: { locale: 'en' } })
     await strapi.db.query(CATEGORY).updateMany({
@@ -242,11 +252,11 @@ describe('consolidateCategories', () => {
   it('GET /api/categories?sort=order returns the five categories with featured and order', async () => {
     await setPublicPermissions('category', ['find', 'findOne'])
     const query = { sort: 'order', filters: { order: { $notNull: true } } }
-    const spanish = await request(strapi.server.httpServer)
+    const spanish: Answer<CategoryList> = await request(strapi.server.httpServer)
       .get('/api/categories')
       .query(query)
       .expect(200)
-    const english = await request(strapi.server.httpServer)
+    const english: Answer<CategoryList> = await request(strapi.server.httpServer)
       .get('/api/categories')
       .query({ ...query, locale: 'en' })
       .expect(200)
@@ -265,8 +275,8 @@ describe('consolidateCategories', () => {
     ]
     expect(spanish.body.data.map(fields)).toEqual(expected)
     expect(english.body.data.map(fields)).toEqual(expected)
-    expect(spanish.body.data[0].name).toBe('Privacidad')
-    expect(english.body.data[0].name).toBe('Privacy')
+    expect(elementAt(spanish.body.data, 0).name).toBe('Privacidad')
+    expect(elementAt(english.body.data, 0).name).toBe('Privacy')
   })
 
   it('leaves featured to the editor once the categories exist', async () => {
@@ -278,7 +288,9 @@ describe('consolidateCategories', () => {
     expect(hasChanges(await consolidateCategories(strapi))).toBe(false)
 
     const featuredOf = async (slug: string) =>
-      (await strapi.db.query(CATEGORY).findMany({ where: { slug } })).map((row) => row.featured)
+      (await rowsOf<{ featured: boolean }>(CATEGORY).findMany({ where: { slug } })).map(
+        (row) => row.featured
+      )
     expect((await featuredOf('ia')).every((value) => value === true)).toBe(true)
     expect((await featuredOf('privacidad')).every((value) => value === false)).toBe(true)
   })

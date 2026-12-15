@@ -56,6 +56,7 @@ interface Locale {
 interface Locales {
   findByCode(code: string): Promise<Locale | null>
   getDefaultLocale(): Promise<string>
+  setDefaultLocale(locale: { code: string }): Promise<unknown>
   create(locale: { code: string; name: string }): Promise<unknown>
   delete(locale: { id: number }): Promise<unknown>
 }

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, beforeEach, afterAll } from '@jest/glo
 import { SITE_UID } from '@micelio/strapi-plugin-core/strapi-server'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { migrateFediverseHeader } from '../src/migrations/fediverse-header'
+import { locales, rowsOf } from './helpers/typed-reads'
 
 const GLOBAL_UID = 'api::global.global'
 const SINGLE_TYPE_UID = 'api::site-setting.site-setting'
@@ -18,7 +19,7 @@ describe('Migration of global.fediverseHeader into the default site (#307)', () 
   let globalId: number
 
   const createImage = async (name: string): Promise<{ id: number }> =>
-    strapi.db.query('plugin::upload.file').create({
+    rowsOf<{ id: number }>('plugin::upload.file').create({
       data: {
         name,
         hash: name.replace(/\W/g, '_'),
@@ -66,14 +67,14 @@ describe('Migration of global.fediverseHeader into the default site (#307)', () 
 
   beforeAll(async () => {
     await setupStrapi()
-    defaultLocale = await strapi.plugin('i18n').service('locales').getDefaultLocale()
+    defaultLocale = await locales().getDefaultLocale()
     otherLocale = defaultLocale === 'es' ? 'en' : 'es'
     const global = await strapi.documents(GLOBAL_UID).create({
       data: { siteName: 'Site', siteDescription: 'A site' },
     })
-    globalId = (
-      await strapi.db.query(GLOBAL_UID).findOne({ where: { documentId: global.documentId } })
-    ).id
+    globalId = (await rowsOf<{ id: number }>(GLOBAL_UID).findOne({
+      where: { documentId: global.documentId },
+    }))!.id
   })
 
   beforeEach(async () => {
@@ -162,8 +163,8 @@ describe('Migration of global.fediverseHeader into the default site (#307)', () 
     // The table's foreign key makes this state unreachable through Strapi (deleting a file removes
     // its rows); a database restored without constraints can have it.
     const { connection } = strapi.db
-    const sqlite =
-      connection.client.config.client !== 'pg' && connection.client.config.client !== 'postgres'
+    const { config } = connection.client as { config: { client: string } }
+    const sqlite = config.client !== 'pg' && config.client !== 'postgres'
     if (sqlite) {
       // Knex gives SQLite a pool of one connection, so the pragma reaches the insert.
       await connection.raw('PRAGMA foreign_keys = OFF')
