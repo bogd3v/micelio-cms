@@ -22,14 +22,18 @@ export interface PopularOptions {
 /** An article of the most-read list, with the fields a card needs. */
 export interface PopularArticle {
   documentId: string
-  slug: string | null
-  title: string | null
-  description: string | null
-  publishedAt: string | null
-  locale: string | null
-  category: { slug: string | null; name: string | null } | null
-  /** Unique visitors (distinct Umami sessions) of the article's path. */
-  views: number
+  slug: string | null | undefined
+  title: string | null | undefined
+  description: string | null | undefined
+  /** An ISO date; the Document Service types it as a `Date` too. */
+  publishedAt: Date | string | null | undefined
+  locale: string | null | undefined
+  category: { slug: string | null | undefined; name: string | null | undefined } | null
+  /**
+   * Unique visitors (distinct Umami sessions) of the article's path: the stored number, passed on
+   * as the database layer answers it.
+   */
+  views: unknown
 }
 
 /** What one Umami sync wrote. */
@@ -52,16 +56,21 @@ export interface WebsiteTotals {
 export interface StatsSummary {
   /** Whether Umami is configured at all. */
   configured: boolean
-  /** Most visited article translations of the last 30 days, every locale. */
+  /**
+   * Most visited article translations of the last 30 days, every locale. The values are the stored
+   * ones, passed on as the database layer answers them: strings and a number, `title` `null` when
+   * the article has none.
+   */
   top: {
-    documentId: string
-    locale: string
-    title: string | null
-    views30d: number
+    documentId: unknown
+    locale: unknown
+    title: unknown
+    views30d: unknown
   }[]
   /** Whole site, read live from Umami; null when it isn't configured or fails. */
   totals: { last7d: WebsiteTotals; last30d: WebsiteTotals } | null
-  syncedAt: string | null
+  /** The latest stored sync date, an ISO string; `null` when no row has one. */
+  syncedAt: unknown
   /** Umami's dashboard for the website, when `UMAMI_PUBLIC_URL` is set. */
   dashboardUrl: string | null
 }

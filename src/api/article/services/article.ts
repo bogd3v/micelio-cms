@@ -35,35 +35,16 @@ export interface SearchOptions {
 /** The field of an article where a search query matched. */
 export type SearchMatch = 'title' | 'description' | 'content'
 
-interface SearchRow {
-  documentId: string
-  slug: string | null
-  title: string | null
-  description: string | null
-  plainText: string | null
-  publishedAt: string | null
-  locale: string | null
-  category?: { slug: string | null; name: string | null } | null
-}
+/**
+ * The time of a date as `new Date(value)` reads it, whatever the value is: `null` is the epoch and
+ * `undefined` is no date (`NaN`), so a draft is never later than a version with no `updatedAt`
+ * property, and is later than one whose `updatedAt` is `null`. Built with `Reflect.construct`
+ * because the type of the constructor does not take what the Document Service may answer.
+ */
+const timeOf = (value: Date | string | null | undefined): number =>
+  Reflect.apply(Date.prototype.getTime, Reflect.construct(Date, [value]), [])
 
-interface DraftRow {
-  documentId: string
-  title: string | null
-  slug: string | null
-  locale: string | null
-  updatedAt: string
-  category?: { name: string | null; slug: string | null } | null
-  author?: { name: string | null } | null
-}
-
-interface PublishedRow {
-  documentId: string
-  locale: string | null
-  updatedAt: string
-  publishedAt: string
-}
-
-const versionKey = (row: { documentId: string; locale: string | null }) =>
+const versionKey = (row: { documentId: string; locale?: string | null }) =>
   `${row.documentId}:${row.locale ?? ''}`
 
 export default factories.createCoreService(ARTICLE_UID, ({ strapi }) => ({
@@ -77,7 +58,7 @@ export default factories.createCoreService(ARTICLE_UID, ({ strapi }) => ({
     const fields: SearchMatch[] = content ? ['title', 'description', 'content'] : ['title']
     const column = (field: SearchMatch) => (field === 'content' ? 'plainText' : field)
 
-    const rows = (await strapi.documents(ARTICLE_UID).findMany({
+    const rows = await strapi.documents(ARTICLE_UID).findMany({
       // `locale`, when the caller gave one.
       ...scope,
       status: 'published',
@@ -86,7 +67,7 @@ export default factories.createCoreService(ARTICLE_UID, ({ strapi }) => ({
       filters: { $or: fields.map((field) => ({ [column(field)]: { $containsi: term } })) },
       sort: 'publishedAt:desc',
       limit: Math.min(Math.max(1, limit), SEARCH_MAX_LIMIT),
-    })) as unknown as SearchRow[]
+    })
 
     // `$containsi` is a LIKE without escaping, so `%` and `_` in the query act as
     // wildcards: rows that only matched through them are dropped here.
@@ -121,27 +102,26 @@ export default factories.createCoreService(ARTICLE_UID, ({ strapi }) => ({
    * (src/utils/drafts-access.ts).
    */
   async drafts({ locale }: { locale?: string } = {}): Promise<DraftSummary[]> {
-    const drafts = (await strapi.documents(ARTICLE_UID).findMany({
+    const drafts = await strapi.documents(ARTICLE_UID).findMany({
       status: 'draft',
       locale: locale ?? '*',
       fields: ['title', 'slug', 'locale', 'updatedAt'],
       populate: { category: { fields: ['name', 'slug'] }, author: { fields: ['name'] } },
       sort: 'updatedAt:desc',
-    })) as unknown as DraftRow[]
+    })
     if (drafts.length === 0) return []
 
-    const published = (await strapi.documents(ARTICLE_UID).findMany({
+    const published = await strapi.documents(ARTICLE_UID).findMany({
       status: 'published',
       locale: locale ?? '*',
       fields: ['locale', 'updatedAt', 'publishedAt'],
       filters: { documentId: { $in: [...new Set(drafts.map((draft) => draft.documentId))] } },
-    })) as unknown as PublishedRow[]
+    })
     const publishedByKey = new Map(published.map((row) => [versionKey(row), row]))
 
     return drafts.flatMap((draft): DraftSummary[] => {
       const version = publishedByKey.get(versionKey(draft))
-      const modified =
-        version && new Date(draft.updatedAt).getTime() > new Date(version.updatedAt).getTime()
+      const modified = version && timeOf(draft.updatedAt) > timeOf(version.updatedAt)
       if (version && !modified) return []
       return [
         {

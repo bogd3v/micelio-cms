@@ -1,12 +1,7 @@
 import type { Core } from '@strapi/strapi'
 import { ARTICLE_UID } from '../../../constants/uids'
+import { callMethod, memberOf } from '../../../utils/shape'
 import { assertReferencesValid } from './citations'
-
-interface ArticleRow {
-  locale?: string | null
-  blocks?: unknown
-  references?: unknown
-}
 
 /**
  * Checks, before an article create or update is written, its references and
@@ -22,16 +17,26 @@ export async function checkArticleCitations(
   const data = params.data
   if (!data || !('blocks' in data || 'references' in data)) return
 
-  const rows = params.documentId
-    ? ((await strapi.db.query(ARTICLE_UID).findMany({
+  const stored: unknown[] = params.documentId
+    ? await strapi.db.query(ARTICLE_UID).findMany({
         select: ['locale'],
         where: { documentId: params.documentId, publishedAt: null },
         populate: { blocks: true, references: true },
-      })) as ArticleRow[])
+      })
     : []
+  const rows = stored.map((row) => ({
+    locale: memberOf(row, 'locale', ARTICLE_UID),
+    blocks: memberOf(row, 'blocks', ARTICLE_UID),
+    references: memberOf(row, 'references', ARTICLE_UID),
+  }))
 
-  const locale =
-    params.locale ?? (await strapi.plugin('i18n').service('locales').getDefaultLocale())
+  const locale: unknown =
+    params.locale ??
+    (await callMethod(
+      strapi.plugin('i18n').service('locales'),
+      'getDefaultLocale',
+      "the i18n plugin's locales"
+    ))
   const current = rows.find((row) => row.locale === locale)
 
   const references =

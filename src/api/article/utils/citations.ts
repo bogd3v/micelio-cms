@@ -6,14 +6,9 @@
  */
 
 import { errors } from '@strapi/utils'
-import type { BodyBlock } from '../../../types/blocks'
+import { isRecord, stringOf } from '../../../utils/shape'
 
-interface ReferenceEntry {
-  key?: string | null
-  doi?: string | null
-  url?: string | null
-  language?: string | null
-}
+type ReferenceField = 'key' | 'doi' | 'url' | 'language'
 
 const KEY = '[a-z0-9][a-z0-9-]*'
 
@@ -21,7 +16,7 @@ const KEY = '[a-z0-9][a-z0-9-]*'
  * The same formats `shared.reference` declares as `regex`. Strapi only
  * enforces those on publish, so drafts are checked here too.
  */
-const FORMATS: { field: keyof ReferenceEntry; pattern: RegExp; hint: string }[] = [
+const FORMATS: { field: ReferenceField; pattern: RegExp; hint: string }[] = [
   { field: 'key', pattern: new RegExp(`^${KEY}$`), hint: 'lowercase letters, digits and dashes' },
   { field: 'doi', pattern: /^10\.\d{4,9}\/\S+$/, hint: 'a bare DOI such as 10.1145/3571730' },
   { field: 'url', pattern: /^https?:\/\/\S+$/, hint: 'an http(s) URL' },
@@ -57,12 +52,17 @@ export function citationOrder(blocks: unknown): string[] {
   if (!Array.isArray(blocks)) return []
 
   const order = new Set<string>()
-  for (const block of blocks as BodyBlock[]) {
-    if (block == null || typeof block !== 'object' || !block.body) continue
+  for (const block of blocks) {
+    if (!isRecord(block) || !block.body) continue
     if (block.__component !== 'shared.rich-text' && block.__component !== 'shared.quote') continue
-    for (const key of citedKeys(block.body)) order.add(key)
+    for (const key of citedKeys(stringOf(block.body, 'a block body'))) order.add(key)
   }
   return [...order]
+}
+
+/** A field of an entry of `references`; `undefined` for an entry that holds no such field. */
+function fieldOfReference(entry: unknown, field: ReferenceField): unknown {
+  return Reflect.get(Object(entry), field)
 }
 
 function validationError(path: string[], message: string): errors.ValidationError {
@@ -77,23 +77,24 @@ function validationError(path: string[], message: string): errors.ValidationErro
  * has. References nobody cites are allowed: they read as general bibliography.
  */
 export function assertReferencesValid(blocksByLocale: unknown[], references: unknown): void {
-  const entries = Array.isArray(references) ? (references as ReferenceEntry[]) : []
-  entries.forEach((reference, index) => {
+  const entries: unknown[] = Array.isArray(references) ? references : []
+  entries.forEach((entry, index) => {
     for (const { field, pattern, hint } of FORMATS) {
-      const value = reference?.[field]
-      if (value && !pattern.test(value)) {
+      const value = fieldOfReference(entry, field)
+      const text = String(value)
+      if (value && !pattern.test(text)) {
         throw validationError(
           ['references', String(index), field],
-          `Reference ${field} "${value}" must be ${hint}`
+          `Reference ${field} "${text}" must be ${hint}`
         )
       }
     }
   })
 
-  const keys = new Set<string>()
-  const duplicates = new Set<string>()
-  for (const reference of entries) {
-    const key = reference?.key
+  const keys = new Set<unknown>()
+  const duplicates = new Set<unknown>()
+  for (const entry of entries) {
+    const key = fieldOfReference(entry, 'key')
     if (!key) continue
     if (keys.has(key)) duplicates.add(key)
     keys.add(key)

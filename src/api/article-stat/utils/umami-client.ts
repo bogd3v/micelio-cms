@@ -1,5 +1,6 @@
 import type { UmamiConfig, WebsiteTotals } from '../../../types/article-stat'
 import { isRefusedRedirect } from '../../../utils/refused-redirect'
+import { memberOf } from '../../../utils/shape'
 
 /** Umami's own default page size for metrics. */
 const PAGE_SIZE = 500
@@ -18,7 +19,7 @@ export function isUmamiConfigured(config: UmamiConfig | undefined): config is Um
   return Boolean(config?.url && config.websiteId && config.apiKey)
 }
 
-async function getJson<T>(config: UmamiConfig, url: URL): Promise<T> {
+async function getJson(config: UmamiConfig, url: URL): Promise<unknown> {
   let response: Response
   try {
     response = await fetch(url, {
@@ -37,7 +38,19 @@ async function getJson<T>(config: UmamiConfig, url: URL): Promise<T> {
   if (!response.ok) {
     throw new Error(`Umami answered ${response.status} for ${url.pathname}`)
   }
-  return (await response.json()) as T
+  return await response.json()
+}
+
+/**
+ * A property of what Umami answered, read as JavaScript reads it: a value that is not an object is
+ * not refused for it, and lacks the fields of an answer. `null` is refused.
+ */
+function answerOf(value: unknown, key: string): unknown {
+  return memberOf(value === null ? value : Object(value), key, 'the Umami answer')
+}
+
+function isIterable(value: unknown): value is Iterable<unknown> {
+  return value !== null && typeof Reflect.get(Object(value), Symbol.iterator) === 'function'
 }
 
 /** Umami 3 answers plain numbers; older versions wrapped them in `{ value }`. */
@@ -56,8 +69,11 @@ export async function fetchWebsiteTotals(
     startAt: String(range.startAt),
     endAt: String(range.endAt),
   }).toString()
-  const stats = await getJson<Record<string, unknown>>(config, url)
-  return { visitors: numberOf(stats.visitors), pageviews: numberOf(stats.pageviews) }
+  const stats = await getJson(config, url)
+  return {
+    visitors: numberOf(answerOf(stats, 'visitors')),
+    pageviews: numberOf(answerOf(stats, 'pageviews')),
+  }
 }
 
 /**
@@ -80,8 +96,14 @@ export async function fetchPathVisitors(
       offset: String(offset),
     }).toString()
 
-    const page = await getJson<{ x: string; y: number | string }[]>(config, url)
-    for (const row of page) result.push({ path: row.x, visitors: Number(row.y) || 0 })
-    if (page.length < PAGE_SIZE) return result
+    const page = await getJson(config, url)
+    if (!isIterable(page)) throw new TypeError('unexpected shape of the Umami metrics')
+    for (const row of page) {
+      result.push({
+        path: String(answerOf(row, 'x')),
+        visitors: Number(answerOf(row, 'y')) || 0,
+      })
+    }
+    if (Number(answerOf(page, 'length')) < PAGE_SIZE) return result
   }
 }

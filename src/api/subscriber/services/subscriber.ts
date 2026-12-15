@@ -1,6 +1,6 @@
 import { factories } from '@strapi/strapi'
 import { SUBSCRIBER_UID } from '../../../constants/uids'
-import type { LookupField, SubscriberRow } from '../types'
+import type { LookupField } from '../types'
 
 const ROW_FIELDS = [
   'id',
@@ -17,18 +17,19 @@ const ROW_FIELDS = [
 
 export default factories.createCoreService(SUBSCRIBER_UID, ({ strapi }) => ({
   /**
-   * Finds the subscriber whose `field` equals `value` exactly, or `null`.
+   * Finds the subscriber whose `field` equals `value` exactly, or `null`. The row has the columns
+   * `GET /api/subscribers` returns, as stored.
    *
    * @remarks
    * Goes through `strapi.db.query` with a plain `where`, never the REST filter
    * syntax, so `value` is always compared as a string. Logs nothing: `value` is
    * an email or a token.
    */
-  async findOneBy(field: LookupField, value: string): Promise<SubscriberRow | null> {
-    const row = await strapi.db.query(SUBSCRIBER_UID).findOne({
+  async findOneBy(field: LookupField, value: string): Promise<unknown> {
+    const row: unknown = await strapi.db.query(SUBSCRIBER_UID).findOne({
       select: ROW_FIELDS,
       where: { [field]: value },
     })
-    return (row as SubscriberRow | null) ?? null
+    return row ?? null
   },
 }))

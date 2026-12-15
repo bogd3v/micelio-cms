@@ -3,7 +3,7 @@
  * words a reader sees (including code) and drops Markdown and HTML syntax.
  */
 
-import type { BodyBlock } from '../../../types/blocks'
+import { isRecord, stringOf } from '../../../utils/shape'
 import { CITATION_PATTERN } from './citations'
 
 /** Hard cap so a huge article can't bloat every row it is copied into. */
@@ -116,15 +116,15 @@ export function blocksToPlainText(blocks: unknown): string {
   if (!Array.isArray(blocks)) return ''
 
   const parts: string[] = []
-  for (const block of blocks as BodyBlock[]) {
-    if (block == null || typeof block !== 'object') continue
+  for (const block of blocks) {
+    if (!isRecord(block)) continue
     if (block.__component === 'shared.rich-text' && block.body) {
-      parts.push(markdownToPlainText(block.body))
+      parts.push(markdownToPlainText(stringOf(block.body, 'a block body')))
     } else if (block.__component === 'shared.quote') {
-      if (block.title) parts.push(block.title.trim())
-      if (block.body) parts.push(markdownToPlainText(block.body))
+      if (block.title) parts.push(stringOf(block.title, 'a block title').trim())
+      if (block.body) parts.push(markdownToPlainText(stringOf(block.body, 'a block body')))
     } else if (block.__component === 'shared.playground' && block.caption) {
-      parts.push(block.caption.trim())
+      parts.push(stringOf(block.caption, 'a block caption').trim())
     }
   }
   return parts
