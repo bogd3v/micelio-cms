@@ -14,6 +14,12 @@ export default (_config: unknown, _: { strapi: Core.Strapi }) =>
     next: () => Promise<unknown>
   ): Promise<void> => {
     await next()
-    if (!isCommentsApiPath(ctx.path) || ctx.status >= 300 || ctx.body == null) return
+    if (
+      !isCommentsApiPath(ctx.path) ||
+      ctx.status >= 300 ||
+      ctx.body === null ||
+      ctx.body === undefined
+    )
+      return
     ctx.body = stripPrivateCommentFields(ctx.body)
   }

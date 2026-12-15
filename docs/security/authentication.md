@@ -75,7 +75,7 @@ There is no other place where the pathways and their controls appear together. E
 - **Absolute lifetime:** 7 days from issue (`config/plugins.ts:87`). This is the value of `exp`, not a renewal.
 - **Inactivity timeout:** none. Using the JWT does not extend it, and no refresh exists in this configuration (`controllers/auth.js:284` answers 404 in the default mode), so a reader signs in again after seven days whatever they did. This deviation is accepted; see [accepted risks](#accepted-risks).
 - **Concurrent sessions:** unlimited. Every sign-in issues a JWT and the earlier ones stay valid until their `exp`, so one account can hold any number of sessions on any number of devices.
-- **Revocation on a password change:** a reset or a change stamps `passwordChangedAt`, and `jwt.verify` refuses any JWT whose `iat` is earlier than that second (`src/extensions/users-permissions/reset-security.ts:48-52`, `:69-92`). The JWT returned by the change itself is in the same second and stays valid.
+- **Revocation on a password change:** a reset or a change stamps `passwordChangedAt`, and `jwt.verify` refuses any JWT whose `iat` is earlier than that second (`src/extensions/users-permissions/reset-security.ts`, `isIssuedBeforePasswordChange` and `wrapJwtService`). The JWT returned by the change itself is in the same second and stays valid.
 - **Per-session logout:** not available. `POST /api/auth/logout` and the session list and revoke routes answer 404 unless `jwtManagement` is `refresh` (`controllers/auth.js:317-321`, `:353-357`, `:368-372`). The configuration does not set it. Logging out is a client action: the frontend drops its JWT.
 
 ### Admin sessions

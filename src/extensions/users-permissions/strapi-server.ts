@@ -3,6 +3,8 @@
 // to a role would let it delete anyone.
 import type { Context, Next } from 'koa'
 import { errors } from '@strapi/utils'
+import { userIdFromState } from '../../utils/auth-events'
+import { callMethod, isRecord, memberOf } from '../../utils/shape'
 import {
   wrapChangePasswordEvents,
   wrapDestroyMeEvents,
@@ -21,6 +23,9 @@ import {
   wrapResetPassword,
   wrapUserService,
 } from './reset-security'
+import type { ServiceFactory } from './types'
+
+const ME = 'the answer of /users/me'
 
 type Route = { method: string; path: string; handler: string; config?: Record<string, unknown> }
 
@@ -43,7 +48,7 @@ interface UsersPermissionsPlugin {
     user: Record<string, Handler> & Record<'me', Handler>
     auth: AuthControllerFactory
   }
-  services: Record<string, (args: { strapi: unknown }) => Record<string, never>>
+  services: Record<string, ServiceFactory> & Record<'user' | 'jwt', ServiceFactory>
   contentTypes: { user: { schema: { attributes: Record<string, unknown> } } }
   routes: { 'content-api': { routes: Route[] } }
 }
@@ -54,21 +59,16 @@ interface UsersPermissionsPlugin {
  * would get a fresh bucket each time and bypass the limit.
  */
 async function onlyPassword(ctx: Context, next: Next) {
-  const body = (ctx.request as unknown as { body?: { password?: unknown } }).body
-  ;(ctx.request as unknown as { body: object }).body = { password: body?.password }
+  const body: unknown = ctx.request.body
+  ctx.request.body = { password: isRecord(body) ? body.password : undefined }
   await next()
-}
-
-type SessionUser = {
-  id: number
-  role?: { id: number; documentId: string; name: string; type: string }
 }
 
 export default (plugin: UsersPermissionsPlugin): UsersPermissionsPlugin => {
   // Reset codes expire and a password change revokes older JWTs (GHSA-xfrm-8c63-m3cj).
   Object.assign(plugin.contentTypes.user.schema.attributes, SECURITY_ATTRIBUTES)
-  plugin.services.user = wrapUserService(plugin.services.user as never) as never
-  plugin.services.jwt = wrapJwtService(wrapJwtClaims(plugin.services.jwt as never)) as never
+  plugin.services.user = wrapUserService(plugin.services.user)
+  plugin.services.jwt = wrapJwtService(wrapJwtClaims(plugin.services.jwt))
   const authFactory = plugin.controllers.auth
   plugin.controllers.auth = (args) => {
     const auth = authFactory(args)
@@ -89,9 +89,15 @@ export default (plugin: UsersPermissionsPlugin): UsersPermissionsPlugin => {
   const me = plugin.controllers.user.me
   plugin.controllers.user.me = async (ctx: Context) => {
     await me(ctx)
-    const role = (ctx.state.user as SessionUser | undefined)?.role
-    const body = ctx.body as Record<string, unknown> | undefined
-    if (role && body && typeof body === 'object' && !body.role) {
+    const user: unknown = ctx.state.user
+    const role: unknown = isRecord(user) ? user.role : undefined
+    const body: unknown = ctx.body
+    if (
+      isRecord(role) &&
+      typeof body === 'object' &&
+      body !== null &&
+      !memberOf(body, 'role', ME)
+    ) {
       const { id, documentId, name, type } = role
       ctx.body = { ...body, role: { id, documentId, name, type } }
     }
@@ -101,16 +107,17 @@ export default (plugin: UsersPermissionsPlugin): UsersPermissionsPlugin => {
     // Only the user of the JWT, never an id from the request. The Public role
     // has this action only so a request without a JWT gets here and answers
     // 401, as /users/me does, instead of Strapi's 403.
-    const user = ctx.state.user as SessionUser | undefined
-    if (!user) return ctx.unauthorized()
+    const userId = userIdFromState(ctx.state.user)
+    if (userId === undefined) return callMethod(ctx, 'unauthorized', 'the Koa context')
 
-    const { password } = (ctx.request as unknown as { body: { password?: unknown } }).body
-    if (!(await checkPassword(strapi, user.id, password))) {
+    const password = memberOf(ctx.request.body, 'password', 'the request body')
+    if (!(await checkPassword(strapi, userId, password))) {
       throw new errors.ValidationError('Invalid password')
     }
 
-    await deleteAccount(strapi, user.id)
+    await deleteAccount(strapi, userId)
     ctx.status = 204
+    return undefined
   })
 
   // First, so `/users/:id` doesn't take `me` as an id.

@@ -49,6 +49,7 @@ import { applyThemeRulesToSite } from './utils/site-theme-component'
 import { restrictDraftsToEditors } from './utils/drafts-access'
 import { assertFrontendUrlConfigured } from './utils/frontend-url'
 import { assertSecretsConfigured } from './utils/secrets'
+import { callMethod, isRecord } from './utils/shape'
 import { assertUpstreamsUseTls } from './utils/plain-http'
 import { installForwardedTrust } from './utils/forwarded-trust'
 import { parseRetentionDays, scheduleUnconfirmedPurge } from './utils/unconfirmed-purge'
@@ -215,8 +216,9 @@ export default {
     stopAuthorLocales = strapi.db.lifecycles.subscribe({
       models: ['plugin::i18n.locale'],
       async afterCreate(event) {
-        const code = (event.result as { code?: string } | undefined)?.code
-        if (!code) return
+        const result: unknown = event.result
+        const code = isRecord(result) ? result.code : undefined
+        if (typeof code !== 'string' || code === '') return
         const created = await createAuthorsForLocale(strapi, code)
         if (created > 0) strapi.log.info(`[authors] created ${created} localizations in ${code}`)
       },
@@ -385,10 +387,10 @@ function scheduleUmamiSync(strapi: Core.Strapi) {
 
   const run = async () => {
     try {
-      const report = await strapi.service(ARTICLE_STAT_UID).sync()
+      const report = await callMethod(strapi.service(ARTICLE_STAT_UID), 'sync', ARTICLE_STAT_UID)
       strapi.log.info(`[umami] synced article visitors: ${JSON.stringify(report)}`)
     } catch (error) {
-      strapi.log.warn(`[umami] sync failed, keeping the previous counts: ${error}`)
+      strapi.log.warn(`[umami] sync failed, keeping the previous counts: ${String(error)}`)
     }
   }
   strapi.cron.add({ umamiSync: { task: run, options: { rule: config.syncCron } } })

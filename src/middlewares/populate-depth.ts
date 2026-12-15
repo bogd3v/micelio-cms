@@ -42,6 +42,6 @@ export default (config: { maxDepth?: number } | undefined, _: { strapi: Core.Str
         }
       }
     }
-    return next()
+    await next()
   }
 }

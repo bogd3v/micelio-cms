@@ -2,10 +2,11 @@
 // signs `{ id }` only, so a token signed with the same secret for another
 // purpose would pass. Both claims are added on issue and required on verify.
 import { READER_JWT_AUDIENCE, READER_JWT_TYPE } from '../../constants/jwt'
+import { isRecord } from '../../utils/shape'
+import type { ServiceFactory } from './types'
+import { wrapMethod } from './wrap-method'
 
-type Service = Record<string, (...args: never[]) => unknown>
-type ServiceFactory = (args: { strapi: unknown }) => Service
-type Claims = { id?: number; aud?: unknown; type?: unknown }
+const JWT_SERVICE = 'the users-permissions jwt service'
 
 /**
  * Wraps the users-permissions `jwt` service so `issue` adds the reader `type`
@@ -20,25 +21,27 @@ type Claims = { id?: number; aud?: unknown; type?: unknown }
  */
 export function wrapJwtClaims(factory: ServiceFactory): ServiceFactory {
   return (args) => {
-    const service = factory(args) as Record<string, unknown> & {
-      issue: (payload: Claims, options?: object) => string
-      verify: (token: string) => Promise<Claims>
-    }
-    const { issue, verify } = service
-    service.issue = (payload, options) =>
-      issue.call(service, { ...payload, type: READER_JWT_TYPE }, options)
-    service.verify = async (token) => {
-      const payload = await verify.call(service, token)
+    const service = factory(args)
+    wrapMethod(
+      service,
+      'issue',
+      JWT_SERVICE,
+      (issue) => (payload, options) =>
+        issue({ ...(isRecord(payload) ? payload : {}), type: READER_JWT_TYPE }, options)
+    )
+    wrapMethod(service, 'verify', JWT_SERVICE, (verify) => async (token) => {
+      const payload = await verify(token)
       const mode: string = strapi.config.get(
         'plugin::users-permissions.jwtManagement',
         'legacy-support'
       )
       if (mode === 'refresh') return payload
-      if (payload?.type !== READER_JWT_TYPE || payload.aud !== READER_JWT_AUDIENCE) {
+      const claims = isRecord(payload) ? payload : {}
+      if (claims.type !== READER_JWT_TYPE || claims.aud !== READER_JWT_AUDIENCE) {
         throw new Error('Invalid token.')
       }
       return payload
-    }
-    return service as unknown as Service
+    })
+    return service
   }
 }

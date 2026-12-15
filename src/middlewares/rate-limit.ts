@@ -71,11 +71,17 @@ export default (_config: unknown, { strapi }: { strapi: Core.Strapi }) =>
   async (ctx: Context, next: Next): Promise<void> => {
     const runtime = getRateLimitRuntime(strapi)
     const state = rateLimitState(ctx)
-    if (!runtime || state.checked) return next()
+    if (!runtime || state.checked) {
+      await next()
+      return
+    }
 
     const path = normalizePath(ctx.path)
     const route = classifyRequest(ctx.method, path)
-    if (route.kind === 'exempt') return next()
+    if (route.kind === 'exempt') {
+      await next()
+      return
+    }
 
     // A frontend that forwards its visitors still counts as one peer per group,
     // at a multiple of the group's own limit.
@@ -93,5 +99,5 @@ export default (_config: unknown, { strapi }: { strapi: Core.Strapi }) =>
       const key = groupKey(ctx.request.ip, route.pathKey, route.keyByPath)
       enforce(ctx, runtime, route.group, await runtime.limiters.consume(route.group, key))
     }
-    return next()
+    await next()
   }

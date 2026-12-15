@@ -16,7 +16,10 @@ import { rateLimitState } from '../utils/rate-limit/state'
 export default (_config: unknown, { strapi }: { strapi: Core.Strapi }) =>
   async (ctx: Context, next: Next): Promise<void> => {
     const settings = getClientIpSettings(strapi)
-    if (!settings) return next()
+    if (!settings) {
+      await next()
+      return
+    }
 
     const header = ctx.get(settings.header)
     const resolved = resolveClientIp(settings.trust, ctx.req.socket.remoteAddress, header)
@@ -36,7 +39,8 @@ export default (_config: unknown, { strapi }: { strapi: Core.Strapi }) =>
     const runtime = getRateLimitRuntime(strapi)
     if (!runtime) {
       ctx.request.ip = resolved.ip
-      return next()
+      await next()
+      return
     }
     // The visitor's address, as the frontend forwards it, only counts on the API.
     const api = normalizePath(ctx.path).startsWith('/api/')
@@ -46,5 +50,5 @@ export default (_config: unknown, { strapi }: { strapi: Core.Strapi }) =>
     state.peerIp = resolved.ip
     state.forwarded = forwarded.forwarded
     state.clientSupplied = forwarded.clientSupplied
-    return next()
+    await next()
   }
