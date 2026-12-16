@@ -32,7 +32,11 @@ function constantOf(file: string, name: string, scope: Record<string, unknown> =
   }
   const names = Object.keys(scope)
   // The text is a constant of a sibling repository this project trusts, and holds no code but a literal.
-  return new Function(...names, `return ${text.slice(open, end + 1)}`)(...Object.values(scope))
+  return Reflect.apply(
+    new Function(...names, `return ${text.slice(open, end + 1)}`),
+    undefined,
+    Object.values(scope)
+  )
 }
 
 /** The constants of micelio that its populates are built from. */

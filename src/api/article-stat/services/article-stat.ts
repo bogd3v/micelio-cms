@@ -12,6 +12,7 @@ import type {
   UmamiConfig,
 } from '../../../types/article-stat'
 import { parseFrontendArticlePath } from '../../../utils/frontend-url'
+import { callMethod, memberOf } from '../../../utils/shape'
 import {
   fetchPathVisitors,
   fetchWebsiteTotals,
@@ -27,26 +28,30 @@ const DAY_MS = 24 * 60 * 60 * 1000
 const RECENT_WINDOW_MS = 30 * DAY_MS
 const SUMMARY_TOP = 5
 
+/** A row of the table, with its values as the database layer answers them. */
 interface StatRow {
-  id: number
-  articleDocumentId: string
-  articleLocale: string
-  views: number | null
-  views30d: number | null
-  syncedAt: string | null
+  id: unknown
+  articleDocumentId: unknown
+  articleLocale: unknown
+  views: unknown
+  views30d: unknown
+  syncedAt: unknown
 }
 
-interface ArticleRow {
-  documentId: string
-  slug: string | null
-  title: string | null
-  description: string | null
-  publishedAt: string | null
-  locale: string | null
-  category?: { slug: string | null; name: string | null } | null
-}
+const keyOf = (documentId: unknown, locale: unknown) =>
+  `${String(documentId)}\u0000${String(locale)}`
 
-const keyOf = (documentId: string, locale: string) => `${documentId}\u0000${locale}`
+function statRowOf(row: unknown): StatRow {
+  const read = (key: string) => memberOf(row, key, ARTICLE_STAT_UID)
+  return {
+    id: read('id'),
+    articleDocumentId: read('articleDocumentId'),
+    articleLocale: read('articleLocale'),
+    views: read('views'),
+    views30d: read('views30d'),
+    syncedAt: read('syncedAt'),
+  }
+}
 
 export default factories.createCoreService(ARTICLE_STAT_UID, ({ strapi }) => ({
   /**
@@ -54,7 +59,7 @@ export default factories.createCoreService(ARTICLE_STAT_UID, ({ strapi }) => ({
    * and writes one row per published article translation. Returns null when
    * Umami isn't configured; throws when Umami fails, leaving the rows as they were.
    */
-  async sync(now = Date.now()): Promise<SyncReport | null> {
+  async sync(now: number = Date.now()): Promise<SyncReport | null> {
     const config = strapi.config.get<UmamiConfig>('umami')
     if (!isUmamiConfigured(config)) return null
 
@@ -65,16 +70,20 @@ export default factories.createCoreService(ARTICLE_STAT_UID, ({ strapi }) => ({
 
     // Published translations by locale + slug. db.query returns draft and
     // published rows; only the published ones have publishedAt.
-    const published = (await strapi.db.query(ARTICLE_UID).findMany({
+    const published: unknown[] = await strapi.db.query(ARTICLE_UID).findMany({
       select: ['documentId', 'slug', 'locale'],
       where: { publishedAt: { $notNull: true } },
-    })) as { documentId: string; slug: string | null; locale: string }[]
+    })
     const byPath = new Map<string, string>()
     const counts = new Map<string, { views: number; views30d: number }>()
     for (const row of published) {
-      if (!row.slug) continue
-      const key = keyOf(row.documentId, row.locale)
-      byPath.set(`${row.locale}\u0000${row.slug}`, key)
+      const slug = memberOf(row, 'slug', ARTICLE_UID)
+      // Converted before the check below narrows the type; the check reads the value as stored.
+      const slugText = String(slug)
+      if (!slug) continue
+      const locale = String(memberOf(row, 'locale', ARTICLE_UID))
+      const key = keyOf(memberOf(row, 'documentId', ARTICLE_UID), locale)
+      byPath.set(`${locale}\u0000${slugText}`, key)
       counts.set(key, { views: 0, views30d: 0 })
     }
 
@@ -84,13 +93,14 @@ export default factories.createCoreService(ARTICLE_STAT_UID, ({ strapi }) => ({
       for (const { path, visitors } of rows) {
         const parsed = parseFrontendArticlePath(path)
         const key = parsed && byPath.get(`${parsed.locale}\u0000${parsed.slug}`)
-        if (!key) {
+        const total = key ? counts.get(key) : undefined
+        if (!total) {
           if (field === 'views') otherPaths += 1
           continue
         }
         if (field === 'views') matchedPaths += 1
         // `/blog/x` and `/blog/x/` are separate paths in Umami: add them up.
-        counts.get(key)![field] += visitors
+        total[field] += visitors
       }
     }
     add(allTime, 'views')
@@ -98,9 +108,10 @@ export default factories.createCoreService(ARTICLE_STAT_UID, ({ strapi }) => ({
 
     const syncedAt = new Date(now).toISOString()
     const stats = strapi.db.query(ARTICLE_STAT_UID)
-    const existing = (await stats.findMany({ orderBy: { id: 'asc' } })) as StatRow[]
+    const rows: unknown[] = await stats.findMany({ orderBy: { id: 'asc' } })
+    const existing = rows.map(statRowOf)
     const seen = new Set<string>()
-    const stale: number[] = []
+    const stale: unknown[] = []
 
     for (const row of existing) {
       const key = keyOf(row.articleDocumentId, row.articleLocale)
@@ -125,28 +136,39 @@ export default factories.createCoreService(ARTICLE_STAT_UID, ({ strapi }) => ({
 
   /** Published articles of a locale, most visited first; articles without visitors are left out. */
   async popular({ locale, period = '30d', limit = POPULAR_DEFAULT_LIMIT }: PopularOptions = {}) {
-    const resolvedLocale =
-      locale || (await strapi.plugin('i18n').service('locales').getDefaultLocale())
+    const resolvedLocale: unknown =
+      locale ||
+      (await callMethod(
+        strapi.plugin('i18n').service('locales'),
+        'getDefaultLocale',
+        "the i18n plugin's locales"
+      ))
     const column = period === 'all' ? 'views' : 'views30d'
 
-    const stats = (await strapi.db.query(ARTICLE_STAT_UID).findMany({
+    const rows: unknown[] = await strapi.db.query(ARTICLE_STAT_UID).findMany({
       where: { articleLocale: resolvedLocale, [column]: { $gt: 0 } },
       orderBy: [{ [column]: 'desc' }, { id: 'asc' }],
-    })) as StatRow[]
-    const syncedAt = stats.reduce<string | null>(
+    })
+    const stats = rows.map(statRowOf)
+    const syncedAt = stats.reduce<unknown>(
       (latest, row) => (row.syncedAt && (!latest || row.syncedAt > latest) ? row.syncedAt : latest),
       null
     )
     if (stats.length === 0) return { data: [], locale: resolvedLocale, syncedAt }
 
-    const articles = (await strapi.documents(ARTICLE_UID).findMany({
+    // `''` when no default locale is stored: the Document Service reads it as that locale.
+    const askedLocale: unknown = resolvedLocale ?? ''
+    const articles = await strapi.documents(ARTICLE_UID).findMany({
       status: 'published',
-      locale: resolvedLocale,
+      locale: String(askedLocale),
       fields: ['slug', 'title', 'description', 'publishedAt', 'locale'],
       populate: { category: { fields: ['slug', 'name'] } },
-      filters: { documentId: { $in: stats.map((row) => row.articleDocumentId) } },
-    })) as unknown as ArticleRow[]
-    const byId = new Map(articles.map((article) => [article.documentId, article]))
+      filters: { documentId: { $in: stats.map((row) => String(row.articleDocumentId)) } },
+    })
+    // Looked up with the stored value, whatever it holds.
+    const byId = new Map<unknown, (typeof articles)[number]>(
+      articles.map((article) => [article.documentId, article])
+    )
 
     const data: PopularArticle[] = []
     for (const row of stats) {
@@ -174,29 +196,33 @@ export default factories.createCoreService(ARTICLE_STAT_UID, ({ strapi }) => ({
    * (every locale, from the synced rows) and the whole site's totals for the
    * last 7 and 30 days, read live from Umami. A failing Umami only drops the totals.
    */
-  async summary(now = Date.now()): Promise<StatsSummary> {
+  async summary(now: number = Date.now()): Promise<StatsSummary> {
     const config = strapi.config.get<UmamiConfig>('umami')
     const configured = isUmamiConfigured(config)
 
-    const stats = (await strapi.db.query(ARTICLE_STAT_UID).findMany({
+    const statRows: unknown[] = await strapi.db.query(ARTICLE_STAT_UID).findMany({
       where: { views30d: { $gt: 0 } },
       orderBy: [{ views30d: 'desc' }, { id: 'asc' }],
-    })) as StatRow[]
-    const syncedAt = stats.reduce<string | null>(
+    })
+    const stats = statRows.map(statRowOf)
+    const syncedAt = stats.reduce<unknown>(
       (latest, row) => (row.syncedAt && (!latest || row.syncedAt > latest) ? row.syncedAt : latest),
       null
     )
 
-    const titles = new Map<string, string | null>()
+    const titles = new Map<string, unknown>()
     if (stats.length > 0) {
-      const rows = (await strapi.db.query(ARTICLE_UID).findMany({
+      const rows: unknown[] = await strapi.db.query(ARTICLE_UID).findMany({
         select: ['documentId', 'locale', 'title'],
         where: {
           publishedAt: { $notNull: true },
           documentId: { $in: stats.map((row) => row.articleDocumentId) },
         },
-      })) as { documentId: string; locale: string; title: string | null }[]
-      for (const row of rows) titles.set(keyOf(row.documentId, row.locale), row.title)
+      })
+      for (const row of rows) {
+        const read = (key: string) => memberOf(row, key, ARTICLE_UID)
+        titles.set(keyOf(read('documentId'), read('locale')), read('title'))
+      }
     }
     const top = stats
       .filter((row) => titles.has(keyOf(row.articleDocumentId, row.articleLocale)))
@@ -217,7 +243,7 @@ export default factories.createCoreService(ARTICLE_STAT_UID, ({ strapi }) => ({
         ])
         totals = { last7d, last30d }
       } catch (error) {
-        strapi.log.warn(`[umami] could not read the site totals: ${error}`)
+        strapi.log.warn(`[umami] could not read the site totals: ${String(error)}`)
       }
     }
 

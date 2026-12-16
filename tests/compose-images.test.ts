@@ -22,7 +22,8 @@ const IMAGES_PER_FILE: Record<string, number> = {
 const MICELIO_IMAGE = /ghcr\.io\/[^\s"']*?micelio[\w-]*\}?:([\w.-]+|\$\{[^}]+\})/g
 
 const read = (file: string) => readFileSync(join(__dirname, '..', file), 'utf8')
-const [, major, minor] = /^(\d+)\.(\d+)\.\d+/.exec(JSON.parse(read('package.json')).version) ?? []
+const { version } = JSON.parse(read('package.json')) as { version: string }
+const [, major, minor] = /^(\d+)\.(\d+)\.\d+/.exec(version) ?? []
 const releaseLine = `${major}.${minor}`
 
 describe('Default images of the demo and example files', () => {

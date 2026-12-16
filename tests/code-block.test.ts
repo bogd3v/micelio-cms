@@ -6,6 +6,7 @@ import { defaultSiteRelation } from '../src/utils/default-site'
 import { fillBlockIds } from '../src/migrations/block-ids'
 import type { ApiDocument } from './helpers/api-types'
 import { elementAt } from './helpers/elements'
+import type { Answer } from './helpers/typed-reads'
 
 // `shared.code` (#448, first pull request): code with a file name, highlighted lines and a caption,
 // allowed in `article.blocks` and in `page.sections`. The server's highlighter is micelio's.
@@ -56,11 +57,13 @@ describe('shared.code block', () => {
     }
 
   async function publishedBlocks(slug: string): Promise<Data[]> {
-    const res = await request(strapi.server.httpServer)
+    const res: Answer<{ data: (ApiDocument & { blocks: Data[] })[] }> = await request(
+      strapi.server.httpServer
+    )
       .get('/api/articles')
       .query({ filters: { slug: { $eq: slug } }, populate: { blocks: { populate: '*' } } })
       .expect(200)
-    return elementAt(res.body.data as (ApiDocument & { blocks: Data[] })[], 0).blocks
+    return elementAt(res.body.data, 0).blocks
   }
 
   beforeAll(async () => {

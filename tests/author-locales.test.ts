@@ -3,6 +3,7 @@ import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { ensureAuthorLocales } from '../src/migrations/author-locales'
 import { elementAt, present } from './helpers/elements'
+import { locales as i18nLocales, type Answer } from './helpers/typed-reads'
 
 // Authors are localized (only `bio` differs) so an article links to its author
 // in its own language (#93).
@@ -90,7 +91,7 @@ describe('Author locales', () => {
     process.env.FRONTEND_API_TOKEN = FRONTEND_KEY
     process.env.BUILD_API_TOKEN = BUILD_KEY
     await setupStrapi()
-    const locales = strapi.plugin('i18n').service('locales')
+    const locales = i18nLocales()
     if (!(await locales.findByCode('es'))) {
       await locales.create({ code: 'es', name: 'Spanish (es)' })
     }
@@ -191,19 +192,26 @@ describe('Author locales', () => {
     })
 
     it('serves the localized bio and never the email to the frontend token', async () => {
-      const res = await http()
+      const res: Answer<{
+        data: { title: string; author: { bio: string; name: string } }[]
+      }> = await http()
         .get('/api/articles')
         .query({ locale: 'es', populate: 'author' })
         .set(bearer(FRONTEND_KEY))
       expect(res.status).toBe(200)
-      const article = res.body.data.find((a: { title: string }) => a.title === 'Notas de huerta')
+      const article = present(
+        res.body.data.find((a) => a.title === 'Notas de huerta'),
+        'the article Notas de huerta'
+      )
       expect(article.author.bio).toBe('Escribe sobre huertas')
       expect(article.author.name).toBe('Luis Gómez')
       expect(article.author).not.toHaveProperty('email')
     })
 
     it('never returns emails from /api/authors', async () => {
-      const res = await http().get('/api/authors').set(bearer(FRONTEND_KEY))
+      const res: Answer<{ data: object[] }> = await http()
+        .get('/api/authors')
+        .set(bearer(FRONTEND_KEY))
       expect(res.status).toBe(200)
       expect(res.body.data.length).toBeGreaterThan(0)
       for (const author of res.body.data) expect(author).not.toHaveProperty('email')
@@ -226,12 +234,14 @@ describe('Author locales', () => {
 
   describe('API token permissions', () => {
     it('lets the build token read authors but not write them', async () => {
-      const read = await http().get('/api/authors').set(bearer(BUILD_KEY))
+      const read: Answer<{ data: { documentId: string }[] }> = await http()
+        .get('/api/authors')
+        .set(bearer(BUILD_KEY))
       expect(read.status).toBe(200)
       expect(read.body.data.length).toBeGreaterThan(0)
       for (const author of read.body.data) expect(author).not.toHaveProperty('email')
 
-      const id = read.body.data[0].documentId
+      const id = elementAt(read.body.data, 0).documentId
       const before = await authorRows(id)
       expect(
         (
@@ -336,7 +346,7 @@ describe('Author locales', () => {
       const english = await strapi.db.query(AUTHOR).findMany({ where: { locale: 'en' } })
       const total = english.length
       expect(total).toBeGreaterThan(0)
-      await strapi.plugin('i18n').service('locales').create({ code: 'fr', name: 'French (fr)' })
+      await i18nLocales().create({ code: 'fr', name: 'French (fr)' })
       const french = (await strapi.db
         .query(AUTHOR)
         .findMany({ where: { locale: 'fr' } })) as AuthorRow[]

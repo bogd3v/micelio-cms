@@ -1,9 +1,19 @@
 import { describe, it, expect, beforeAll, afterAll } from '@jest/globals'
-import request, { type Response } from 'supertest'
+import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { setRolePermissions } from './helpers/permissions'
 import type { ApiDocument } from './helpers/api-types'
 import { defaultSiteRelation } from '../src/utils/default-site'
+import {
+  adminRoles,
+  adminUsers,
+  jwt,
+  rowsOf,
+  serviceOf,
+  users,
+  type AdminLogin,
+  type Answer,
+} from './helpers/typed-reads'
 
 // Issue #53: `?status=draft` on the content API is only for editors. Before
 // the restriction, any caller with `find`/`findOne` (Public included) read
@@ -20,22 +30,19 @@ describe('Article drafts are only for editors', () => {
   const tokens: Record<string, string> = {}
 
   const http = () => request(strapi.server.httpServer)
-  const titles = (res: Response) =>
-    ((res.body.data ?? []) as ApiDocument[]).map((entry) => entry.title).sort()
+  const titles = (res: Answer<{ data?: ApiDocument[] }>) =>
+    (res.body.data ?? []).map((entry) => entry.title).sort()
 
   async function createUser(username: string, roleId: number): Promise<string> {
-    const user = await strapi
-      .plugin('users-permissions')
-      .service('user')
-      .add({
-        username,
-        email: `${username}@example.com`,
-        password: 'Password123!',
-        provider: 'local',
-        confirmed: true,
-        role: roleId,
-      })
-    return strapi.plugin('users-permissions').service('jwt').issue({ id: user.id })
+    const user = await users().add({
+      username,
+      email: `${username}@example.com`,
+      password: 'Password123!',
+      provider: 'local',
+      confirmed: true,
+      role: roleId,
+    })
+    return jwt().issue({ id: user.id })
   }
 
   beforeAll(async () => {
@@ -43,11 +50,13 @@ describe('Article drafts are only for editors', () => {
 
     // The Editor role and its read permissions come from the bootstrap
     // migration (src/migrations/editor-role.ts), not from this test.
-    const [editorRole, authenticatedRole] = await Promise.all(
-      ['editor', 'authenticated'].map((type) =>
-        strapi.query('plugin::users-permissions.role').findOne({ where: { type } })
-      )
-    )
+    const roleId = async (type: string) =>
+      (await rowsOf<{ id: number }>('plugin::users-permissions.role').findOne({ where: { type } }))!
+        .id
+    const [editorRoleId, authenticatedRoleId] = await Promise.all([
+      roleId('editor'),
+      roleId('authenticated'),
+    ])
 
     for (const roleType of ['public', 'authenticated']) {
       for (const type of ['article', ...RELATED]) await setRolePermissions(roleType, type, READ)
@@ -80,10 +89,12 @@ describe('Article drafts are only for editors', () => {
       data: { title: 'Never published', description: 'd', ...relations },
     })
 
-    jwts.authenticated = await createUser('reader', authenticatedRole.id)
-    jwts.editor = await createUser('editor', editorRole.id)
+    jwts.authenticated = await createUser('reader', authenticatedRoleId)
+    jwts.editor = await createUser('editor', editorRoleId)
 
-    const apiTokens = strapi.service('admin::api-token')
+    const apiTokens = serviceOf<{ create(token: object): Promise<{ accessKey: string }> }>(
+      'admin::api-token'
+    )
     for (const type of ['read-only', 'full-access']) {
       tokens[type] = (await apiTokens.create({ name: type, type, lifespan: null })).accessKey
     }
@@ -103,7 +114,9 @@ describe('Article drafts are only for editors', () => {
 
   describe.each(Object.entries(forbidden))('%s', (_caller, headers) => {
     it('gets 403 listing articles with status=draft', async () => {
-      const res = await http().get('/api/articles?status=draft').set(headers())
+      const res: Answer<{ data: unknown }> = await http()
+        .get('/api/articles?status=draft')
+        .set(headers())
       expect(res.status).toBe(403)
       expect(res.body.data).toBeNull()
     })
@@ -144,7 +157,7 @@ describe('Article drafts are only for editors', () => {
   })
 
   it('Editor reads the draft of an article with unpublished changes', async () => {
-    const res = await http()
+    const res: Answer<{ data: ApiDocument & { publishedAt: string | null } }> = await http()
       .get(`/api/articles/${edited.documentId}?status=draft`)
       .set(asEditor())
       .expect(200)
@@ -153,13 +166,11 @@ describe('Article drafts are only for editors', () => {
   })
 
   it('Editor reads drafts through populated relations', async () => {
-    const res = await http()
+    const res: Answer<{ data: { articles?: ApiDocument[] }[] }> = await http()
       .get('/api/categories?populate=articles&status=draft')
       .set(asEditor())
       .expect(200)
-    const articles = (res.body.data as { articles?: ApiDocument[] }[]).flatMap(
-      (entry) => entry.articles ?? []
-    )
+    const articles = res.body.data.flatMap((entry) => entry.articles ?? [])
     expect(articles.map((a) => a.title).sort()).toEqual(['Never published', 'Unpublished edit'])
   })
 
@@ -169,8 +180,8 @@ describe('Article drafts are only for editors', () => {
   })
 
   it('the admin panel (content-manager) still reads drafts', async () => {
-    const superAdmin = await strapi.service('admin::role').getSuperAdmin()
-    await strapi.service('admin::user').create({
+    const superAdmin = (await adminRoles().getSuperAdmin())!
+    await adminUsers().create({
       email: 'admin@example.com',
       firstname: 'Admin',
       password: 'Password123!',
@@ -178,12 +189,12 @@ describe('Article drafts are only for editors', () => {
       registrationToken: null,
       roles: [superAdmin.id],
     })
-    const login = await http()
+    const login: Answer<AdminLogin> = await http()
       .post('/admin/login')
       .send({ email: 'admin@example.com', password: 'Password123!' })
       .expect(200)
 
-    const res = await http()
+    const res: Answer<{ data: ApiDocument }> = await http()
       .get(`/content-manager/collection-types/${ARTICLE_UID}/${edited.documentId}`)
       .set({ Authorization: `Bearer ${login.body.data.token}` })
       .expect(200)

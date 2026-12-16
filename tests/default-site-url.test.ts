@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from '@jest/globals'
 import { SITE_UID } from '@micelio/strapi-plugin-core/strapi-server'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { ensureDefaultSiteUrl } from '../src/migrations/default-site-url'
+import { rowsOf } from './helpers/typed-reads'
 
 // The core creates the default site with no url (ensureDefaultSite); the bootstrap gives it the
 // frontend's origin, once, so the preview has a frontend to load (#372).
@@ -10,8 +11,15 @@ const SITE_SETTING_UID = 'api::site-setting.site-setting'
 
 const saved = { ...process.env }
 
+/** The columns of the default site that the tests read. */
+interface SiteRow {
+  url: string | null
+  updatedAt: string
+}
+const siteRows = () => rowsOf<SiteRow>(SITE_UID)
+
 const siteUrl = async (): Promise<string | null> => {
-  const site = await strapi.db.query(SITE_UID).findOne({ where: { isDefault: true } })
+  const site = (await siteRows().findOne({ where: { isDefault: true } }))!
   return site.url
 }
 
@@ -22,9 +30,9 @@ describe('Default site url at boot', () => {
   })
 
   describe('on a fresh boot and a restart', () => {
-    const sites = () => strapi.db.query(SITE_UID)
+    const sites = siteRows
     const updatedAt = async (): Promise<unknown> =>
-      (await sites().findOne({ where: { isDefault: true } })).updatedAt
+      (await sites().findOne({ where: { isDefault: true } }))!.updatedAt
 
     beforeAll(() => {
       process.env.FRONTEND_URL = 'https://www.example.com/blog'

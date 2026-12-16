@@ -10,6 +10,14 @@ import {
   plantSlider,
   retiredGalleryRows,
 } from './helpers/retired-gallery'
+import { elementAt } from './helpers/elements'
+import {
+  pluginService,
+  serviceOf,
+  type AdminLogin,
+  type Answer,
+  type ErrorBody,
+} from './helpers/typed-reads'
 
 // `shared.slider` and the `images` of a gallery are retired (#446, fourth pull request): closed to
 // writes, hidden from the Content Manager, and registered for one release, so a frontend that still
@@ -22,6 +30,12 @@ const BUILD_KEY = 'gallery-retired-build-token-0123456789abcdef'
 const saved = { ...process.env }
 
 type Data = Record<string, unknown>
+
+/** The components service of the content manager: what the test reads of a component. */
+interface Components {
+  findComponent(uid: string): { info: { displayName: string } }
+  findConfiguration(component: object): Promise<{ layouts: { edit: { name: string }[][] } }>
+}
 
 const documents = (uid: string) =>
   strapi.documents(uid as typeof ARTICLE_UID) as unknown as {
@@ -114,13 +128,15 @@ describe('the retired shapes of a gallery', () => {
   it('never stores images: refuses them in the content API, and the Content Manager drops them', async () => {
     const http = request(strapi.server.httpServer)
     const blocks = [{ __component: 'section.gallery', items: [{ file: image }], images: [image] }]
-    const token = await strapi.service('admin::api-token').create({
+    const token = await serviceOf<{ create(token: object): Promise<{ accessKey: string }> }>(
+      'admin::api-token'
+    ).create({
       name: 'writer',
       description: '',
       type: 'full-access',
       lifespan: null,
     })
-    const refused = await http
+    const refused: Answer<ErrorBody> = await http
       .post('/api/articles')
       .set('Authorization', `Bearer ${token.accessKey}`)
       .send({ data: { title: 'Api', slug: 'api-images', blocks } })
@@ -132,7 +148,7 @@ describe('the retired shapes of a gallery', () => {
       .post('/admin/register-admin')
       .send({ firstname: 'Retired', lastname: 'Gallery', ...admin })
       .expect(200)
-    const login = await http.post('/admin/login').send(admin).expect(200)
+    const login: Answer<AdminLogin> = await http.post('/admin/login').send(admin).expect(200)
     const saved = await http
       .post(`/content-manager/collection-types/${ARTICLE_UID}?locale=en`)
       .set('Authorization', `Bearer ${login.body.data.token}`)
@@ -159,16 +175,16 @@ describe('the retired shapes of a gallery', () => {
     // `GALLERY`, and the slider of `ARTICLE_POPULATE`, as `server/lib/constants.ts` of micelio sends them.
     const items = { populate: { file: { fields: ['url'] }, credit: true } }
     const gallery = { populate: { images: { fields: ['url'] }, items } }
-    const get = async (path: string, documentId: string, populate: Data) => {
-      const response = await request(strapi.server.httpServer)
+    const get = async <Row>(path: string, documentId: string, populate: Data): Promise<Row> => {
+      const response: Answer<{ data: Row[] }> = await request(strapi.server.httpServer)
         .get(path)
         .set('Authorization', `Bearer ${BUILD_KEY}`)
         .query({ filters: { documentId: { $eq: documentId } }, locale: 'en', populate })
       expect(response.status).toBe(200)
-      return response.body.data[0]
+      return elementAt(response.body.data, 0)
     }
     const slider = { populate: { items, files: { fields: ['url'] } } }
-    const { blocks } = await get('/api/articles', article.documentId, {
+    const { blocks } = await get<{ blocks: Data[] }>('/api/articles', article.documentId, {
       blocks: { on: { 'shared.slider': slider, 'section.gallery': gallery } },
     })
     expect(blocks).toMatchObject([
@@ -178,13 +194,17 @@ describe('the retired shapes of a gallery', () => {
         items: [{ file: { url: '/uploads/retired.png' }, caption: 'Kept' }],
       },
     ])
-    const { sections } = await get('/api/pages', page.documentId, {
-      sections: { on: { 'section.gallery': gallery } },
-    })
+    const { sections } = await get<{ sections: { images?: unknown }[] }>(
+      '/api/pages',
+      page.documentId,
+      {
+        sections: { on: { 'section.gallery': gallery } },
+      }
+    )
     expect(sections).toMatchObject([
       { __component: 'section.gallery', items: [{ file: { url: '/uploads/retired.png' } }] },
     ])
-    expect(sections[0].images ?? []).toEqual([])
+    expect(elementAt(sections, 0).images ?? []).toEqual([])
   })
 
   it('creates a page from a template whose gallery was saved without items', async () => {
@@ -200,10 +220,9 @@ describe('the retired shapes of a gallery', () => {
       },
     } as never)) as { documentId: string }
 
-    const created = (await strapi
-      .plugin('micelio')
-      .service('pageTemplates')
-      .createPage(template.documentId, { uid: PAGE_UID, site })) as { documentId: string }
+    const created = await pluginService<{
+      createPage(templateId: string, params: object): Promise<{ documentId: string }>
+    }>('micelio', 'pageTemplates').createPage(template.documentId, { uid: PAGE_UID, site })
 
     const page = (await strapi.documents(PAGE_UID).findOne({
       documentId: created.documentId,
@@ -215,11 +234,11 @@ describe('the retired shapes of a gallery', () => {
   })
 
   it('hides images from the Content Manager and says the slider is retired', async () => {
-    const components = strapi.plugin('content-manager').service('components')
+    const components = pluginService<Components>('content-manager', 'components')
     const { layouts } = await components.findConfiguration(
       components.findComponent('section.gallery')
     )
-    const fields = (layouts.edit as { name: string }[][]).flat().map(({ name }) => name)
+    const fields = layouts.edit.flat().map(({ name }) => name)
     expect(fields).toContain('items')
     expect(fields).not.toContain('images')
     expect(components.findComponent('shared.slider').info.displayName).toContain('retired')

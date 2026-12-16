@@ -2,7 +2,14 @@ import { describe, it, expect, beforeAll, afterAll, jest } from '@jest/globals'
 import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { getPublicRole } from './helpers/permissions'
-import type { ApiComment } from './helpers/api-types'
+import type { ApiComment, ApiCommentList } from './helpers/api-types'
+import {
+  adminUsers,
+  pluginService,
+  reloadPermissions,
+  rowsOf,
+  type Answer,
+} from './helpers/typed-reads'
 
 const ARTICLE_UID = 'api::article.article'
 const COMMENT_UID = 'plugin::comments.comment'
@@ -11,7 +18,9 @@ describe('Public comments API', () => {
   let relation: string
 
   const commentsAt = async (path: string): Promise<ApiComment[]> => {
-    const res = await request(strapi.server.httpServer).get(path).expect(200)
+    const res: Answer<ApiCommentList> = await request(strapi.server.httpServer)
+      .get(path)
+      .expect(200)
     return Array.isArray(res.body) ? res.body : res.body.data
   }
   const byContent = (items: ApiComment[] = [], content: string) =>
@@ -26,7 +35,7 @@ describe('Public comments API', () => {
         data: { action: `plugin::comments.client.${action}`, role: publicRole.id },
       })
     }
-    await strapi.service('plugin::users-permissions.users-permissions').initialize()
+    await reloadPermissions()
 
     const draft = await strapi
       .documents(ARTICLE_UID)
@@ -125,8 +134,10 @@ describe('Public comments API', () => {
 
   it('keeps them out when the path differs in letter case', async () => {
     for (const path of [`/API/Comments/${relation}/flat`, `/api/COMMENTS/${relation}`]) {
-      const res = await request(strapi.server.httpServer).get(path).expect(200)
-      const items: ApiComment[] = Array.isArray(res.body) ? res.body : res.body.data
+      const res: Answer<ApiCommentList> = await request(strapi.server.httpServer)
+        .get(path)
+        .expect(200)
+      const items = Array.isArray(res.body) ? res.body : res.body.data
       const contents = [...items, ...items.flatMap((item) => item.children ?? [])].map(
         (item) => item.content
       )
@@ -148,10 +159,10 @@ describe('Public comments API', () => {
 
   it('sends no reply notification, whatever the guest wrote as name and address', async () => {
     // The plugin looks the super admin up as the sender, and fails without one.
-    const superAdmin = await strapi.db
-      .query('admin::role')
-      .findOne({ where: { code: 'strapi-super-admin' } })
-    await strapi.service('admin::user').create({
+    const superAdmin = (await rowsOf<{ id: number }>('admin::role').findOne({
+      where: { code: 'strapi-super-admin' },
+    }))!
+    await adminUsers().create({
       email: 'owner@example.com',
       firstname: 'Owner',
       password: 'Passw0rd!x',
@@ -161,7 +172,10 @@ describe('Public comments API', () => {
     const send = jest
       .spyOn(strapi.plugin('email').service('email'), 'send')
       .mockResolvedValue(undefined)
-    const client = strapi.plugin('comments').service('client')
+    const client = pluginService<{ create(params: object): Promise<{ id: number }> }>(
+      'comments',
+      'client'
+    )
     const guest = (id: string, name: string, email: string) => ({ id, name, email })
 
     const parent = await client.create({
@@ -183,8 +197,10 @@ describe('Public comments API', () => {
   it('keeps pending and rejected comments out of a list that omits approvalStatus', async () => {
     const query = 'omit[0]=approvalStatus&omit[1]=blocked'
     for (const path of [`/api/comments/${relation}/flat`, `/api/comments/${relation}`]) {
-      const res = await request(strapi.server.httpServer).get(`${path}?${query}`).expect(200)
-      const items: ApiComment[] = Array.isArray(res.body) ? res.body : res.body.data
+      const res: Answer<ApiCommentList> = await request(strapi.server.httpServer)
+        .get(`${path}?${query}`)
+        .expect(200)
+      const items = Array.isArray(res.body) ? res.body : res.body.data
       const contents = [...items, ...items.flatMap((item) => item.children ?? [])].map(
         (item) => item.content
       )

@@ -18,6 +18,7 @@ import {
   seedSingleType,
 } from './helpers/site-settings-seed'
 import { elementAt } from './helpers/elements'
+import { locales as i18nLocales, pluginService, rowsOf, type Answer } from './helpers/typed-reads'
 
 // The distribution installs `@micelio/strapi-plugin-fediverse` and holds no federation code of its
 // own (bogd3v/micelio-cms#391). The package carries its suites; these pin what only the
@@ -37,16 +38,24 @@ function installedPackage(): { version: string } {
 /** A JRD link of a WebFinger answer. */
 type JrdLink = { rel: string; type?: string; href: string }
 
+interface Followers {
+  recordFollower(host: unknown, follower: { actorId: string; inbox: string }): Promise<unknown>
+}
+const followersOf = () => pluginService<Followers>('fediverse', 'followers')
+
+/** An activity the fake inbox received: the fields the tests read. */
+type Delivery = { type?: string; object?: { id?: string; name?: string } }
+
 /** A fake remote inbox: records what is POSTed to it, as a follower's server would. */
 async function createFakeInbox() {
-  const received: { type?: string; object?: { id?: string; name?: string } }[] = []
+  const received: Delivery[] = []
   const server = http.createServer((req, res) => {
     const chunks: Buffer[] = []
-    req.on('data', (chunk) => chunks.push(chunk))
+    req.on('data', (chunk: Buffer) => chunks.push(chunk))
     req.on('end', () => {
       if (req.method === 'POST' && req.url === '/inbox') {
         try {
-          received.push(JSON.parse(Buffer.concat(chunks).toString('utf8')))
+          received.push(JSON.parse(Buffer.concat(chunks).toString('utf8')) as Delivery)
         } catch {
           // A body that is not JSON is not a delivery.
         }
@@ -96,13 +105,13 @@ describe('The distribution with @micelio/strapi-plugin-fediverse (FEDIVERSE_ENAB
     expect(installedPackage().version).toBe('0.8.0')
 
     // Always enabled and never resolved from a path: the package reads FEDIVERSE_ENABLED itself.
-    const listed = pluginsConfig({ env } as never) as Record<string, Record<string, unknown>>
+    const listed = pluginsConfig({ env }) as Record<string, Record<string, unknown>>
     expect(listed.fediverse).toEqual({ enabled: true })
 
     const previous = process.env.FEDIVERSE_ENABLED
     delete process.env.FEDIVERSE_ENABLED
     try {
-      const unset = pluginsConfig({ env } as never) as Record<string, Record<string, unknown>>
+      const unset = pluginsConfig({ env }) as Record<string, Record<string, unknown>>
       expect(unset.fediverse).toEqual({ enabled: true })
     } finally {
       process.env.FEDIVERSE_ENABLED = previous
@@ -110,21 +119,25 @@ describe('The distribution with @micelio/strapi-plugin-fediverse (FEDIVERSE_ENAB
 
     // Loaded, with the switch on: its content types and services exist.
     expect(strapi.plugin('fediverse').contentTypes).toHaveProperty('follower')
-    expect(typeof strapi.plugin('fediverse').service('followers').recordFollower).toBe('function')
+    expect(typeof followersOf().recordFollower).toBe('function')
   })
 
   it('answers WebFinger and the actor of the default site through the package', async () => {
-    const webfinger = await request(strapi.server.httpServer)
+    const webfinger: Answer<{ subject: string; links: JrdLink[] }> = await request(
+      strapi.server.httpServer
+    )
       .get('/.well-known/webfinger')
       .query({ resource: `acct:devbog@${host}` })
       .expect(200)
       .expect('Content-Type', /json/)
     expect(webfinger.body.subject).toBe(`acct:devbog@${host}`)
-    const self = (webfinger.body.links as JrdLink[]).find((link) => link.rel === 'self')
+    const self = webfinger.body.links.find((link) => link.rel === 'self')
     expect(self?.type).toBe(ACTIVITY_JSON)
     expect(self?.href).toBe(`http://${host}/fediverse/user/devbog`)
 
-    const actor = await request(strapi.server.httpServer)
+    const actor: Answer<{ type: string; id: string; preferredUsername: string }> = await request(
+      strapi.server.httpServer
+    )
       .get('/fediverse/user/devbog')
       .set('Accept', ACTIVITY_JSON)
       .expect(200)
@@ -136,10 +149,10 @@ describe('The distribution with @micelio/strapi-plugin-fediverse (FEDIVERSE_ENAB
   it('delivers a published article to a seeded follower through the package', async () => {
     const inbox = await createFakeInbox()
     try {
-      await strapi
-        .plugin('fediverse')
-        .service('followers')
-        .recordFollower(strapi, { actorId: inbox.actorUrl, inbox: inbox.inboxUrl })
+      await followersOf().recordFollower(strapi, {
+        actorId: inbox.actorUrl,
+        inbox: inbox.inboxUrl,
+      })
 
       const draft = await strapi.documents(ARTICLE_UID).create({
         data: { title: 'Through the package', slug: 'through-the-package', description: 'Hello.' },
@@ -164,18 +177,18 @@ describe('The distribution with @micelio/strapi-plugin-fediverse (FEDIVERSE_ENAB
   it('leaves no half-copied fediverse profile when the copy of one row fails', async () => {
     await seedSingleType()
     await resetDefaultSite()
-    const profiles = () => strapi.db.query('micelio-site.fediverse').count()
+    const profiles = () => rowsOf('micelio-site.fediverse').count()
     const before = await profiles()
     const original = strapi.db.query.bind(strapi.db)
     let created = 0
     // The second component row fails: the first must not stay.
-    const spy = jest.spyOn(strapi.db, 'query').mockImplementation(((uid: string) => {
-      const repository = original(uid as never)
+    const spy = jest.spyOn(strapi.db, 'query').mockImplementation((uid) => {
+      const repository = original(uid)
       if (uid !== 'micelio-site.fediverse') return repository
       return new Proxy(repository, {
-        get(target, name, receiver) {
+        get(target, name, receiver): unknown {
           if (name === 'create') {
-            return async (params: never) => {
+            return async (params: never): Promise<unknown> => {
               created += 1
               if (created === 2) throw new Error('component table unavailable')
               return target.create(params)
@@ -184,7 +197,7 @@ describe('The distribution with @micelio/strapi-plugin-fediverse (FEDIVERSE_ENAB
           return Reflect.get(target, name, receiver)
         },
       })
-    }) as never)
+    })
     const error = jest.spyOn(strapi.log, 'error').mockImplementation(() => strapi.log)
     try {
       const report = await copySiteSettingsToSite(strapi)
@@ -202,16 +215,17 @@ describe('The distribution with @micelio/strapi-plugin-fediverse (FEDIVERSE_ENAB
     await resetDefaultSite()
     const inbox = await createFakeInbox()
     try {
-      await strapi
-        .plugin('fediverse')
-        .service('followers')
-        .recordFollower(strapi, { actorId: inbox.actorUrl, inbox: inbox.inboxUrl })
-      const site = (await strapi.db
-        .query(SITE_UID)
-        .findOne({ where: { isDefault: true }, select: ['documentId'] })) as { documentId: string }
-      const followers = (await strapi.db
-        .query('plugin::fediverse.follower')
-        .count({ where: { site: { documentId: site.documentId } } })) as number
+      await followersOf().recordFollower(strapi, {
+        actorId: inbox.actorUrl,
+        inbox: inbox.inboxUrl,
+      })
+      const site = (await rowsOf<{ documentId: string }>(SITE_UID).findOne({
+        where: { isDefault: true },
+        select: ['documentId'],
+      }))!
+      const followers = await rowsOf('plugin::fediverse.follower').count({
+        where: { site: { documentId: site.documentId } },
+      })
       expect(followers).toBeGreaterThan(0)
 
       const report = await copySiteSettingsToSite(strapi)
@@ -296,7 +310,7 @@ describe('The distribution with @micelio/strapi-plugin-fediverse (FEDIVERSE_ENAB
     }
 
     async function ensureLocale(code: string, name: string): Promise<void> {
-      const locales = strapi.plugin('i18n').service('locales')
+      const locales = i18nLocales()
       if (!(await locales.findByCode(code))) await locales.create({ code, name })
     }
 

@@ -4,7 +4,8 @@ import { setupStrapi, cleanupStrapi } from './strapi'
 import { createImage } from './helpers/response-fields-seed-base'
 import { waitUntil } from './helpers/wait-until'
 import { defaultSiteRelation } from '../src/utils/default-site'
-import { elementAt } from './helpers/elements'
+import { elementAt, present } from './helpers/elements'
+import { adminUsers, pluginService, rowsOf, type Answer } from './helpers/typed-reads'
 
 // `section.feature-item` gains `link` (`section.link`) and `badges`, a repeatable `shared.badge`
 // (`label`, `icon` or `customIcon`, `url`), next to `icon`, which stays an upload (#461, first pull
@@ -219,8 +220,10 @@ describe('the fields of section.feature-item added by #461', () => {
       data: { name: `Features ${++count}`, site, blocks: [grid({ badges })] },
     })
     // A reusable block is editorial in the core: it is published through its transitions.
-    const role = await strapi.db.query('admin::role').findOne({ where: { code: SUPER_ADMIN } })
-    const admin = await strapi.service('admin::user').create({
+    const role = (await rowsOf<{ id: number }>('admin::role').findOne({
+      where: { code: SUPER_ADMIN },
+    }))!
+    const admin = await adminUsers().create({
       email: 'feature-item-fields@example.test',
       firstname: 'Feature',
       lastname: 'Item',
@@ -228,15 +231,15 @@ describe('the fields of section.feature-item added by #461', () => {
       roles: [role.id],
     })
     for (const to of ['in_review', 'published']) {
-      await strapi
-        .plugin('micelio')
-        .service('transitions')
-        .perform({
-          uid: REUSABLE_BLOCK_UID,
-          documentId: block.documentId,
-          to,
-          actor: { kind: 'user', id: admin.id, roles: [SUPER_ADMIN] },
-        })
+      await pluginService<{ perform(params: object): Promise<unknown> }>(
+        'micelio',
+        'transitions'
+      ).perform({
+        uid: REUSABLE_BLOCK_UID,
+        documentId: block.documentId,
+        to,
+        actor: { kind: 'user', id: admin.id, roles: [SUPER_ADMIN] },
+      })
     }
     const file = (await strapi.db
       .query('plugin::upload.file')
@@ -262,9 +265,15 @@ describe('the fields of section.feature-item added by #461', () => {
       ['/api/pages', 'sections', page.documentId],
       ['/api/reusable-blocks', 'blocks', block.documentId],
     ] as const) {
-      const res = await get(path, zone, documentId)
+      const res: Answer<{ data: Record<string, { items: { badges: unknown }[] }[]>[] }> = await get(
+        path,
+        zone,
+        documentId
+      )
       expect([path, res.status]).toEqual([path, 200])
-      expect(res.body.data[0][zone][0].items[0].badges).toMatchObject([
+      const entry = elementAt(res.body.data, 0)
+      const first = elementAt(present(entry[zone], zone), 0)
+      expect(elementAt(first.items, 0).badges).toMatchObject([
         { label: 'New', icon: 'rocket', url: '/new', customIcon: null },
         { label: 'Mark', icon: null, url: null, customIcon: { url: file.url } },
       ])

@@ -5,14 +5,12 @@
 import { factories } from '@strapi/strapi'
 import type { Context } from 'koa'
 import { SITE_SETTING_UID } from '../../../constants/uids'
+import { callMethod } from '../../../utils/shape'
 
-/** The helpers `createCoreController` gives every controller, which its typing leaves optional. */
-interface CoreHelpers {
-  validateQuery(ctx: Context): Promise<void>
-  sanitizeQuery(ctx: Context): Promise<Record<string, unknown>>
-  sanitizeOutput(entity: unknown, ctx: Context): Promise<unknown>
-  transformResponse(entity: unknown): unknown
-}
+/** The controller, whose typing leaves optional the helpers `createCoreController` gives it. */
+const CONTROLLER = 'the site-setting controller'
+
+const CONTEXT = 'the request context'
 
 export default factories.createCoreController(SITE_SETTING_UID, ({ strapi }) => ({
   /**
@@ -22,12 +20,12 @@ export default factories.createCoreController(SITE_SETTING_UID, ({ strapi }) => 
    * left out, so the content API the frontend reads does not change (standard, section 6).
    */
   async find(ctx: Context) {
-    const core = this as unknown as CoreHelpers
-    await core.validateQuery(ctx)
-    const query = await core.sanitizeQuery(ctx)
-    const entity = await strapi.service(SITE_SETTING_UID).find(query)
-    if (!entity) return ctx.notFound('Not Found')
-    const sanitized = await core.sanitizeOutput(entity, ctx)
-    return core.transformResponse(sanitized)
+    await callMethod(this, 'validateQuery', CONTROLLER, ctx)
+    const query = await callMethod(this, 'sanitizeQuery', CONTROLLER, ctx)
+    const service = strapi.service(SITE_SETTING_UID)
+    const entity = await callMethod(service, 'find', 'the site-setting service', query)
+    if (!entity) return callMethod(ctx, 'notFound', CONTEXT, 'Not Found')
+    const sanitized = await callMethod(this, 'sanitizeOutput', CONTROLLER, entity, ctx)
+    return callMethod(this, 'transformResponse', CONTROLLER, sanitized)
   },
 }))

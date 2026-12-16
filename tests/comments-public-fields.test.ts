@@ -3,6 +3,7 @@ import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { getPublicRole, getRole } from './helpers/permissions'
 import type { ApiComment } from './helpers/api-types'
+import { reloadPermissions, serviceOf, users, type Answer } from './helpers/typed-reads'
 import { FRONTEND_TOKEN_PERMISSIONS } from '../src/migrations/api-tokens'
 import { elementAt } from './helpers/elements'
 
@@ -22,7 +23,7 @@ const TREE = (relation: string) => `/api/comments/${relation}`
 /** Every comment object in a body, at any depth (`data`, `children`, `threadOf`). */
 function allComments(value: unknown, found: Record<string, unknown>[] = []) {
   if (Array.isArray(value)) value.forEach((item) => allComments(item, found))
-  else if (value != null && typeof value === 'object') {
+  else if (typeof value === 'object' && value !== null) {
     const node = value as Record<string, unknown>
     if (typeof node.id === 'number' && 'content' in node) found.push(node)
     for (const key of ['data', 'children', 'threadOf']) {
@@ -54,9 +55,11 @@ describe('Public comments API: fields and filters', () => {
         data: { action: `plugin::comments.client.${action}`, role: publicRole.id },
       })
     }
-    await strapi.service('plugin::users-permissions.users-permissions').initialize()
+    await reloadPermissions()
 
-    const token = await strapi.service(TOKEN_UID).create({
+    const token = await serviceOf<{ create(token: object): Promise<{ accessKey: string }> }>(
+      TOKEN_UID
+    ).create({
       name: 'frontend',
       type: 'custom',
       lifespan: null,
@@ -71,7 +74,7 @@ describe('Public comments API: fields and filters', () => {
     relation = `${ARTICLE_UID}:${draft.documentId}`
 
     const role = await getRole('authenticated')
-    const user = await strapi.plugin('users-permissions').service('user').add({
+    const user = await users().add({
       username: 'member',
       email: USER_EMAIL,
       password: 'Sup3r-secret',
@@ -170,8 +173,8 @@ describe('Public comments API: fields and filters', () => {
     })
 
     it('still returns what the frontend reads', async () => {
-      const res = await get(FLAT(relation))
-      const replies = (res.body.data as ApiComment[]).filter((c) => c.content.startsWith('reply'))
+      const res: Answer<{ data: ApiComment[] }> = await get(FLAT(relation))
+      const replies = res.body.data.filter((c) => c.content.startsWith('reply'))
       expect(replies).toHaveLength(2)
       for (const reply of replies) {
         expect(reply.author).toMatchObject({ name: 'Replier' })
@@ -215,7 +218,7 @@ describe('Public comments API: fields and filters', () => {
       ['a related comment', 'filters[threadOf][authorEmail][$eq]=' + GUEST_EMAIL],
     ])('rejects a filter on %s with 400', async (_name, query) => {
       for (const path of [FLAT(relation), TREE(relation)]) {
-        const res = await get(`${path}?${query}`)
+        const res: Answer<{ data?: unknown }> = await get(`${path}?${query}`)
         expect(res.status).toBe(400)
         expect(JSON.stringify(res.body)).not.toContain('guest-1')
         expect(res.body.data ?? null).toBeNull()
@@ -248,11 +251,12 @@ describe('Public comments API: fields and filters', () => {
       try {
         for (const path of [FLAT(relation), TREE(relation)]) {
           warn.mockClear()
-          const res = await get(`${path}?${query}`)
+          const res: Answer<{ data?: unknown }> = await get(`${path}?${query}`)
           expect(res.status).toBe(400)
           expect(res.body.data ?? null).toBeNull()
           expect(warn).toHaveBeenCalledTimes(1)
-          expect(String(elementAt(warn.mock.calls, 0)[0])).not.toContain('content')
+          const logged: unknown = elementAt(warn.mock.calls, 0)[0]
+          expect(String(logged)).not.toContain('content')
         }
         expect(error).not.toHaveBeenCalled()
       } finally {

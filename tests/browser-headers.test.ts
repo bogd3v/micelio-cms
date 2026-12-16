@@ -3,6 +3,7 @@ import request from 'supertest'
 import { setFediverseUsername } from './helpers/fediverse-profile'
 import { setupStrapi, cleanupStrapi, serverHost } from './strapi'
 import { needsNoStore } from '../src/utils/cache-control'
+import { adminUsers, rowsOf } from './helpers/typed-reads'
 
 const ACTIVITY_JSON = 'application/activity+json'
 const HSTS = 'max-age=31536000; includeSubDomains'
@@ -90,7 +91,7 @@ describe('Browser-facing headers', () => {
 
   describe('cookies', () => {
     it('sets SameSite on the session cookie', () => {
-      const middlewares = strapi.config.get('middlewares') as (string | { name: string })[]
+      const middlewares = strapi.config.get<(string | { name: string })[]>('middlewares')
       const session = middlewares.find(
         (m): m is { name: string; config?: { sameSite?: string } } =>
           typeof m === 'object' && m.name === 'strapi::session'
@@ -99,10 +100,10 @@ describe('Browser-facing headers', () => {
     })
 
     it('sets the admin refresh cookie HttpOnly and SameSite=Lax under its fixed name', async () => {
-      const role = await strapi.db
-        .query('admin::role')
-        .findOne({ where: { code: 'strapi-super-admin' } })
-      await strapi.service('admin::user').create({
+      const role = (await rowsOf<{ id: number }>('admin::role').findOne({
+        where: { code: 'strapi-super-admin' },
+      }))!
+      await adminUsers().create({
         email: 'cookie-admin@example.com',
         password: 'Passw0rd!long',
         firstname: 'Cookie',

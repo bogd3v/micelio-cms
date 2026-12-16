@@ -4,16 +4,28 @@ import { logAccessRefusal, isRefusalLogged } from '../src/utils/access-log'
 import { SECURITY_EVENTS } from '../src/constants/security-events'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { setRolePermissions } from './helpers/permissions'
-import { elementAt } from './helpers/elements'
+import { elementAt, present } from './helpers/elements'
+import {
+  adminUsers,
+  jwt,
+  rowsOf,
+  serviceOf,
+  users,
+  type AdminLogin,
+  type Answer,
+} from './helpers/typed-reads'
 
 // Issue #180, ASVS V16.3.2: a refused authorisation is logged as a security
 // event, without the query string, email, token or raw address, and the
 // response is the one it always was.
 
 type Line = { message: string; meta: Record<string, unknown> }
+interface NamedError {
+  error: { name: string }
+}
 
 describe('Authorisation refusals are logged', () => {
-  let warn: ReturnType<typeof jest.spyOn>
+  let warn: jest.SpiedFunction<typeof strapi.log.warn>
   let lines: Line[]
   let readerJwt = ''
   let readerId = 0
@@ -24,10 +36,10 @@ describe('Authorisation refusals are logged', () => {
   beforeAll(async () => {
     await setupStrapi()
     await setRolePermissions('public', 'article', ['find', 'findOne'])
-    const role = await strapi
-      .query('plugin::users-permissions.role')
-      .findOne({ where: { type: 'authenticated' } })
-    const user = await strapi.plugin('users-permissions').service('user').add({
+    const role = (await rowsOf<{ id: number }>('plugin::users-permissions.role').findOne({
+      where: { type: 'authenticated' },
+    }))!
+    const user = await users().add({
       username: 'reader',
       email: 'reader@example.com',
       password: 'Password123!',
@@ -36,7 +48,7 @@ describe('Authorisation refusals are logged', () => {
       role: role.id,
     })
     readerId = user.id
-    readerJwt = strapi.plugin('users-permissions').service('jwt').issue({ id: user.id })
+    readerJwt = jwt().issue({ id: user.id })
     warn = jest.spyOn(strapi.log, 'warn').mockImplementation(((
       message: string,
       meta?: Record<string, unknown>
@@ -62,7 +74,9 @@ describe('Authorisation refusals are logged', () => {
   }
 
   it('writes access.draft.refused for a draft request, with no query string', async () => {
-    const res = await http().get('/api/articles?status=draft&email=secret@example.com')
+    const res: Answer<NamedError> = await http().get(
+      '/api/articles?status=draft&email=secret@example.com'
+    )
     expect(res.status).toBe(403)
     expect(res.body.error.name).toBe('ForbiddenError')
 
@@ -100,7 +114,7 @@ describe('Authorisation refusals are logged', () => {
 
     await setRolePermissions('authenticated', 'article', ['drafts'])
     lines = []
-    const res = await http()
+    const res: Answer<NamedError> = await http()
       .get('/api/articles/drafts?token=abc')
       .set('Authorization', `Bearer ${readerJwt}`)
     expect(res.status).toBe(403)
@@ -134,9 +148,9 @@ describe('Authorisation refusals are logged', () => {
   })
 
   it('writes access.editor.refused without an actor for an API token', async () => {
-    const token = await strapi
-      .service('admin::api-token')
-      .create({ name: 'full', type: 'full-access', lifespan: null })
+    const token = await serviceOf<{ create(token: object): Promise<{ accessKey: string }> }>(
+      'admin::api-token'
+    ).create({ name: 'full', type: 'full-access', lifespan: null })
     const res = await http()
       .get('/api/articles/drafts')
       .set('Authorization', `Bearer ${token.accessKey}`)
@@ -149,10 +163,10 @@ describe('Authorisation refusals are logged', () => {
   })
 
   it('writes access.forbidden for a 403 on an admin route, once', async () => {
-    const author = await strapi.db
-      .query('admin::role')
-      .findOne({ where: { code: 'strapi-author' } })
-    await strapi.service('admin::user').create({
+    const author = (await rowsOf<{ id: number }>('admin::role').findOne({
+      where: { code: 'strapi-author' },
+    }))!
+    await adminUsers().create({
       email: 'author@example.com',
       firstname: 'Au',
       lastname: 'Thor',
@@ -160,25 +174,27 @@ describe('Authorisation refusals are logged', () => {
       isActive: true,
       roles: [author.id],
     })
-    const login = await http()
+    const login: Answer<AdminLogin> = await http()
       .post('/admin/login')
       .send({ email: 'author@example.com', password: 'Password123!' })
     expect(login.status).toBe(200)
-    const jwt: string = login.body.data.token
+    const adminToken = present(login.body.data.token, 'the admin token')
     lines = []
-    const res = await http().get('/admin/users?email=x').set('Authorization', `Bearer ${jwt}`)
+    const res = await http()
+      .get('/admin/users?email=x')
+      .set('Authorization', `Bearer ${adminToken}`)
     expect(res.status).toBe(403)
     expect(security()).toHaveLength(1)
     expect(elementAt(security(), 0).message).toBe('security: access.forbidden')
     expect(elementAt(security(), 0).meta).toMatchObject({ path: '/admin/users' })
-    expectClean(elementAt(security(), 0), ['author@example.com', jwt, 'email=x'])
+    expectClean(elementAt(security(), 0), ['author@example.com', adminToken, 'email=x'])
   })
 
   it('keeps answering 403 when the logger throws', async () => {
-    warn.mockImplementationOnce((() => {
+    warn.mockImplementationOnce(() => {
       throw new Error('log sink down')
-    }) as typeof strapi.log.warn)
-    const res = await http().get('/api/articles?status=draft')
+    })
+    const res: Answer<NamedError> = await http().get('/api/articles?status=draft')
     expect(res.status).toBe(403)
     expect(res.body.error.name).toBe('ForbiddenError')
   })

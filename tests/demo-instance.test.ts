@@ -3,6 +3,7 @@ import request from 'supertest'
 import { SITE_UID } from '@micelio/strapi-plugin-core/strapi-server'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { seedDemoContent } from '../src/migrations/demo-seed'
+import { rowsOf, serviceOf, type Answer } from './helpers/typed-reads'
 import {
   ensureBuildToken,
   ensureFrontendToken,
@@ -27,12 +28,24 @@ const MARKER = { type: 'core', name: 'migrations', key: 'demo-seed' }
 const ACCESS_KEY = 'demo-frontend-token-0123456789abcdef0123456789'
 const BUILD_KEY = 'demo-build-token-0123456789abcdef0123456789abc'
 
+/** A row of `admin::api-token`, with its permissions when the query populates them. */
+interface TokenRow {
+  id: number
+  type: string
+  lifespan: number | null
+  expiresAt: string | null
+  permissions: { action: string }[]
+}
+
 type Named = { name?: string; title?: string; slug?: string; locale?: string }
 
 describe('Demo instance', () => {
   const saved = { ...process.env }
   const http = () => request(strapi.server.httpServer)
   const bearer = (key: string) => ({ Authorization: `Bearer ${key}` })
+  const tokens = () => rowsOf<TokenRow>(TOKEN_UID)
+  const tokenService = () =>
+    serviceOf<{ update(id: number, data: object): Promise<unknown> }>(TOKEN_UID)
 
   beforeAll(async () => {
     process.env.MICELIO_DEMO = 'true'
@@ -183,7 +196,7 @@ describe('Demo instance', () => {
     // Pins the decision of docs/API_TOKENS.md ("Lifetime and rotation"): env tokens never expire.
     it('creates the frontend and build tokens with no lifespan and no expiry', async () => {
       for (const name of [FRONTEND_TOKEN_NAME, BUILD_TOKEN_NAME]) {
-        const token = await strapi.db.query(TOKEN_UID).findOne({ where: { name } })
+        const token = (await tokens().findOne({ where: { name } }))!
         expect([name, token.lifespan, token.expiresAt]).toEqual([name, null, null])
       }
     })
@@ -191,25 +204,27 @@ describe('Demo instance', () => {
 
   describe('build token', () => {
     const buildActions = async (): Promise<string[]> => {
-      const token = await strapi.db.query(TOKEN_UID).findOne({
+      const token = (await tokens().findOne({
         where: { name: BUILD_TOKEN_NAME },
         populate: ['permissions'],
-      })
-      return token.permissions.map(({ action }: { action: string }) => action)
+      }))!
+      return token.permissions.map(({ action }) => action)
     }
 
     it('is created read-only from BUILD_API_TOKEN and reads pages', async () => {
-      const token = await strapi.db.query(TOKEN_UID).findOne({
+      const token = (await tokens().findOne({
         where: { name: BUILD_TOKEN_NAME },
         populate: ['permissions'],
-      })
+      }))!
       expect(token.type).toBe('custom')
-      expect(token.permissions.map(({ action }: { action: string }) => action).sort()).toEqual(
+      expect(token.permissions.map(({ action }) => action).sort()).toEqual(
         [...BUILD_TOKEN_PERMISSIONS].sort()
       )
-      const res = await http().get('/api/pages').set(bearer(BUILD_KEY))
+      const res: Answer<{ data: { slug: string }[] }> = await http()
+        .get('/api/pages')
+        .set(bearer(BUILD_KEY))
       expect(res.status).toBe(200)
-      expect(res.body.data.map((page: { slug: string }) => page.slug)).toContain('showcase')
+      expect(res.body.data.map((page) => page.slug)).toContain('showcase')
       expect(
         (await http().post('/api/pages').set(bearer(BUILD_KEY)).send({ data: {} })).status
       ).toBe(403)
@@ -223,8 +238,8 @@ describe('Demo instance', () => {
     })
 
     it('adds the redirects action to a build token created without it, then reports unchanged', async () => {
-      const token = await strapi.db.query(TOKEN_UID).findOne({ where: { name: BUILD_TOKEN_NAME } })
-      await strapi.service(TOKEN_UID).update(token.id, {
+      const token = (await tokens().findOne({ where: { name: BUILD_TOKEN_NAME } }))!
+      await tokenService().update(token.id, {
         type: 'custom',
         permissions: BUILD_TOKEN_PERMISSIONS.filter((action) => action !== REDIRECTS_ACTION),
       })
@@ -253,7 +268,9 @@ describe('Demo instance', () => {
 
     it('grants nothing beyond the documented permissions', async () => {
       // Authors are readable (find only) so articles keep their author, without emails.
-      const authors = await http().get('/api/authors').set(bearer(ACCESS_KEY))
+      const authors: Answer<{ data: object[] }> = await http()
+        .get('/api/authors')
+        .set(bearer(ACCESS_KEY))
       expect(authors.status).toBe(200)
       expect(authors.body.data.length).toBeGreaterThan(0)
       for (const author of authors.body.data) expect(author).not.toHaveProperty('email')
@@ -261,22 +278,22 @@ describe('Demo instance', () => {
       expect(
         (await http().post('/api/authors').set(bearer(ACCESS_KEY)).send({ data: {} })).status
       ).toBe(403)
-      const token = await strapi.db.query(TOKEN_UID).findOne({
+      const token = (await tokens().findOne({
         where: { name: FRONTEND_TOKEN_NAME },
         populate: ['permissions'],
-      })
+      }))!
       expect(token.type).toBe('custom')
-      expect(token.permissions.map(({ action }: { action: string }) => action).sort()).toEqual(
+      expect(token.permissions.map(({ action }) => action).sort()).toEqual(
         [...PREVIEW_FRONTEND_TOKEN_PERMISSIONS].sort()
       )
     })
 
     it('gives the demo frontend token the preview exchange, so the preview works out of the box', async () => {
-      const token = await strapi.db.query(TOKEN_UID).findOne({
+      const token = (await tokens().findOne({
         where: { name: FRONTEND_TOKEN_NAME },
         populate: ['permissions'],
-      })
-      const actions = token.permissions.map(({ action }: { action: string }) => action)
+      }))!
+      const actions = token.permissions.map(({ action }) => action)
       expect(actions).toContain(PREVIEW_EXCHANGE_ACTION)
       expect(actions).toContain('plugin::micelio.preview.draft')
     })
@@ -290,10 +307,8 @@ describe('Demo instance', () => {
       expect((await http().get('/api/site-setting').set(bearer(ACCESS_KEY))).status).toBe(401)
       expect((await http().get('/api/site-setting').set(bearer(rotated))).status).toBe(200)
 
-      const token = await strapi.db
-        .query(TOKEN_UID)
-        .findOne({ where: { name: FRONTEND_TOKEN_NAME } })
-      await strapi.service(TOKEN_UID).update(token.id, {
+      const token = (await tokens().findOne({ where: { name: FRONTEND_TOKEN_NAME } }))!
+      await tokenService().update(token.id, {
         type: 'custom',
         permissions: ['api::article.article.find'],
       })

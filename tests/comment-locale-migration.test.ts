@@ -3,7 +3,8 @@ import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { getPublicRole } from './helpers/permissions'
 import { backfillCommentLocale } from '../src/migrations/comment-locale'
-import type { ApiComment } from './helpers/api-types'
+import type { ApiCommentList } from './helpers/api-types'
+import { locales, reloadPermissions, rowsOf, type Answer } from './helpers/typed-reads'
 
 const ARTICLE_UID = 'api::article.article'
 const COMMENT_UID = 'plugin::comments.comment'
@@ -15,16 +16,19 @@ describe('Comment locale backfill', () => {
 
   /** Inserts a comment row as the plugin did before comments had a locale. */
   const insertComment = (data: Record<string, unknown>) =>
-    strapi.db.query(COMMENT_UID).create({ data: { approvalStatus: 'APPROVED', ...data } })
+    rowsOf<{ id: number }>(COMMENT_UID).create({ data: { approvalStatus: 'APPROVED', ...data } })
 
   const localeOf = async (id: number) =>
-    (await strapi.db.query(COMMENT_UID).findOne({ where: { id }, select: ['locale'] })).locale
+    (await rowsOf<{ locale: string | null }>(COMMENT_UID).findOne({
+      where: { id },
+      select: ['locale'],
+    }))!.locale
 
   const contentsIn = async (locale: string) => {
-    const res = await request(strapi.server.httpServer)
+    const res: Answer<ApiCommentList> = await request(strapi.server.httpServer)
       .get(`/api/comments/${relation}/flat?locale=${locale}`)
       .expect(200)
-    const items: ApiComment[] = Array.isArray(res.body) ? res.body : res.body.data
+    const items = Array.isArray(res.body) ? res.body : res.body.data
     return items.map((item) => item.content)
   }
 
@@ -35,9 +39,9 @@ describe('Comment locale backfill', () => {
     await strapi.query('plugin::users-permissions.permission').create({
       data: { action: 'plugin::comments.client.findAllFlat', role: publicRole.id },
     })
-    await strapi.service('plugin::users-permissions.users-permissions').initialize()
+    await reloadPermissions()
 
-    defaultLocale = await strapi.plugin('i18n').service('locales').getDefaultLocale()
+    defaultLocale = await locales().getDefaultLocale()
     otherLocale = defaultLocale === 'es' ? 'en' : 'es'
 
     const draft = await strapi

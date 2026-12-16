@@ -4,6 +4,7 @@ import { SITE_UID } from '@micelio/strapi-plugin-core/strapi-server'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { defaultSiteRelation } from '../src/utils/default-site'
 import { elementAt } from './helpers/elements'
+import { adminUsers, rowsOf, type Answer } from './helpers/typed-reads'
 
 // Issue #385: the core's two grant-checked preview routes read drafts inside a content API request
 // authenticated by the frontend's API token. `restrictDraftsToEditors` lets exactly those two
@@ -33,6 +34,9 @@ interface PreviewService {
 
 type Line = { message: string; meta: Record<string, unknown> }
 
+/** What the preview routes answer: the fields a test reads, whichever route and outcome. */
+type PreviewAnswer = Answer<{ data: { grant: string }; meta: unknown; code: string }>
+
 describe('The preview routes read drafts within their grant', () => {
   const saved = { ...process.env }
   let lines: Line[] = []
@@ -61,12 +65,12 @@ describe('The preview routes read drafts within their grant', () => {
     return new URL(url).searchParams.get('token') ?? ''
   }
 
-  const exchange = (token: string) =>
+  const exchange = async (token: string): Promise<PreviewAnswer> =>
     http().post('/api/micelio/preview/exchange').query({ site: siteSlug }).set(frontend).send({
       token,
     })
 
-  const readDraft = (grant: string) =>
+  const readDraft = async (grant: string): Promise<PreviewAnswer> =>
     http()
       .get('/api/micelio/preview/draft')
       .query({ site: siteSlug, documentId, locale: 'en' })
@@ -76,7 +80,7 @@ describe('The preview routes read drafts within their grant', () => {
   async function newGrant(): Promise<string> {
     const res = await exchange(await newToken())
     expect(res.status).toBe(200)
-    return res.body.data.grant as string
+    return res.body.data.grant
   }
 
   beforeAll(async () => {
@@ -89,10 +93,10 @@ describe('The preview routes read drafts within their grant', () => {
       getByName(name: string): Promise<{ id: number; permissions?: { action: string }[] }>
       update(id: number, data: Record<string, unknown>): Promise<unknown>
     }
-    const token = await strapi.db
-      .query(TOKEN_UID)
-      .findOne({ where: { name: 'frontend' }, populate: ['permissions'] })
-    const actions = (token.permissions as { action: string }[]).map(({ action }) => action)
+    const token = (await rowsOf<{ id: number; permissions: { action: string }[] }>(
+      TOKEN_UID
+    ).findOne({ where: { name: 'frontend' }, populate: ['permissions'] }))!
+    const actions = token.permissions.map(({ action }) => action)
     expect(actions).toContain(DRAFT)
     expect(actions).not.toContain(EXCHANGE)
     await tokens.update(token.id, { permissions: [...actions, EXCHANGE] })
@@ -110,14 +114,14 @@ describe('The preview routes read drafts within their grant', () => {
     const superAdmin = (await strapi.db
       .query('admin::role')
       .findOne({ where: { code: 'strapi-super-admin' } })) as { id: number }
-    const user = (await strapi.service('admin::user').create({
+    const user = await adminUsers().create({
       email: 'previewer@example.com',
       firstname: 'Preview',
       lastname: 'Tester',
       password: 'Password1234',
       roles: [superAdmin.id],
       isActive: true,
-    })) as { id: number }
+    })
     adminUser = user.id
 
     const page = await strapi.documents(PAGE_UID).create({
@@ -244,7 +248,7 @@ describe('The preview routes read drafts within their grant', () => {
         await newToken({ contentType: CATEGORY_UID, documentId: category.documentId })
       )
       expect(exchanged.status).toBe(200)
-      const res = await http()
+      const res: PreviewAnswer = await http()
         .get('/api/micelio/preview/draft')
         .query({
           site: siteSlug,
