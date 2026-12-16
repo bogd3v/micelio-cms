@@ -1,6 +1,7 @@
 import type { Core } from '@strapi/strapi'
 import { SUBSCRIBER_UID } from '../constants/uids'
 import { deleteAccount } from '../extensions/users-permissions/delete-account'
+import { optionalMember, propertyOf } from './shape'
 
 const USER_UID = 'plugin::users-permissions.user'
 
@@ -89,10 +90,10 @@ function unconfirmedSubscriberFilter(cutoff: Date): Record<string, unknown> {
  * plugin lets an unconfirmed user sign in, so such an account is in use.
  */
 async function requiresEmailConfirmation(strapi: Core.Strapi): Promise<boolean> {
-  const settings = (await strapi
+  const settings: unknown = await strapi
     .store({ type: 'plugin', name: 'users-permissions', key: 'advanced' })
-    .get({})) as { email_confirmation?: unknown } | null
-  return settings?.email_confirmation === true
+    .get({})
+  return optionalMember(settings, 'email_confirmation') === true
 }
 
 async function purgeUsers(
@@ -102,28 +103,30 @@ async function purgeUsers(
   const filter = unconfirmedUserFilter(cutoff)
   let deleted = 0
   let failed = 0
-  let cursor = 0
+  let cursor: unknown = 0
   for (;;) {
-    const batch = (await strapi.db.query(USER_UID).findMany({
+    const batch: unknown[] = await strapi.db.query(USER_UID).findMany({
       select: ['id'],
       where: { ...filter, id: { $gt: cursor } },
       orderBy: { id: 'asc' },
       limit: BATCH_SIZE,
-    })) as { id: number }[]
+    })
     const last = batch[batch.length - 1]
     if (!last) return { deleted, failed }
 
-    for (const { id } of batch) {
+    for (const row of batch) {
+      // The database answers the id as a number; `Number` keeps it as it is.
+      const id = Number(propertyOf(row, 'id', USER_UID))
       try {
         const removed = await strapi.db.transaction(async () => {
           // Claims the row: a write that changes nothing but takes the row lock
           // and re-evaluates the filter, on PostgreSQL (a concurrent confirmation
           // waits, then no longer matches) and on SQLite (writes are serialised).
           // Zero rows means confirmed, blocked or deleted since the read.
-          const { count } = (await strapi.db.query(USER_UID).updateMany({
+          const { count } = await strapi.db.query(USER_UID).updateMany({
             where: { ...filter, id },
             data: { confirmed: false },
-          })) as { count: number }
+          })
           if (count === 0) return false
           // Also anonymises any comment and revokes refresh sessions.
           await deleteAccount(strapi, id)
@@ -135,31 +138,31 @@ async function purgeUsers(
         failed += 1
       }
     }
-    cursor = last.id
+    cursor = propertyOf(last, 'id', USER_UID)
   }
 }
 
 async function purgeSubscribers(strapi: Core.Strapi, cutoff: Date): Promise<number> {
   const filter = unconfirmedSubscriberFilter(cutoff)
   let deleted = 0
-  let cursor = 0
+  let cursor: unknown = 0
   for (;;) {
-    const batch = (await strapi.db.query(SUBSCRIBER_UID).findMany({
+    const batch: unknown[] = await strapi.db.query(SUBSCRIBER_UID).findMany({
       select: ['id'],
       where: { ...filter, id: { $gt: cursor } },
       orderBy: { id: 'asc' },
       limit: BATCH_SIZE,
-    })) as { id: number }[]
+    })
     const last = batch[batch.length - 1]
     if (!last) return deleted
 
-    const ids = batch.map((row) => row.id)
+    const ids = batch.map((row) => propertyOf(row, 'id', SUBSCRIBER_UID))
     // The filter again: a subscriber confirmed since the read is not deleted.
-    const { count } = (await strapi.db
+    const { count } = await strapi.db
       .query(SUBSCRIBER_UID)
-      .deleteMany({ where: { ...filter, id: { $in: ids } } })) as { count: number }
+      .deleteMany({ where: { ...filter, id: { $in: ids } } })
     deleted += count
-    cursor = last.id
+    cursor = propertyOf(last, 'id', SUBSCRIBER_UID)
   }
 }
 

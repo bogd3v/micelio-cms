@@ -6,6 +6,7 @@
  */
 
 import { errors } from '@strapi/utils'
+import { optionalMember, textOf } from './shape'
 
 const OVERRIDE_FIELDS = ['mode', 'color'] as const
 
@@ -29,21 +30,21 @@ function reject(index: number, field: string, message: string): never {
  * to pick one of the two accents.
  */
 export function assertAccentOverridesValid(data: Record<string, unknown>): void {
-  const theme = data.theme as { accentOverrides?: unknown } | null | undefined
-  const overrides = theme?.accentOverrides
+  const overrides = optionalMember(data.theme, 'accentOverrides')
   if (!Array.isArray(overrides)) return
 
-  const seen = new Set<string>()
-  ;(overrides as Record<string, unknown>[]).forEach((override, index) => {
+  const seen = new Set<unknown>()
+  overrides.forEach((override: unknown, index) => {
     for (const field of OVERRIDE_FIELDS) {
-      const value = override?.[field]
+      const value = optionalMember(override, field)
       if (typeof value !== 'string' || value.trim() === '') {
         reject(index, field, `Accent override ${index} needs a ${field}`)
       }
     }
-    const mode = override.mode as string
+    // A text by now: the loop above refused any other value.
+    const mode = optionalMember(override, 'mode')
     if (seen.has(mode)) {
-      reject(index, 'mode', `The mode "${mode}" has more than one accent override`)
+      reject(index, 'mode', `The mode "${textOf(mode)}" has more than one accent override`)
     }
     seen.add(mode)
   })

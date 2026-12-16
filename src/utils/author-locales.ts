@@ -8,6 +8,7 @@
 import type { Core } from '@strapi/strapi'
 import { errors } from '@strapi/utils'
 import { AUTHOR_UID } from '../constants/uids'
+import { callMethod, listOf, optionalMember, propertyOf } from './shape'
 
 /** The fields every localization of an author shares, copied as they are stored. */
 export interface AuthorBase {
@@ -16,17 +17,29 @@ export interface AuthorBase {
   avatar?: { id: unknown } | null
 }
 
-type AnyData = Record<string, unknown>
+const LOCALES = "the i18n plugin's locales"
 
-const authors = (strapi: Core.Strapi) =>
-  strapi.documents(AUTHOR_UID as never) as unknown as {
-    update(params: AnyData): Promise<unknown>
+/**
+ * Codes of the configured i18n locales, as the i18n plugin stores them.
+ *
+ * @throws `TypeError` when the plugin's service has no `find`, or does not answer with a list.
+ * A locale that is `null` or `undefined` is refused as reading its `code` would be.
+ */
+export async function configuredLocales(strapi: Core.Strapi): Promise<unknown[]> {
+  const locales = listOf(
+    await callMethod(strapi.plugin('i18n').service('locales'), 'find', LOCALES),
+    LOCALES
+  )
+  return locales.map((locale) => propertyOf(locale, 'code', LOCALES))
+}
+
+/** What a localization copies from a stored row of an author, as it is stored. */
+function authorBaseOf(row: unknown): AuthorBase {
+  return {
+    name: propertyOf(row, 'name', AUTHOR_UID),
+    email: propertyOf(row, 'email', AUTHOR_UID),
+    avatar: { id: optionalMember(optionalMember(row, 'avatar'), 'id') },
   }
-
-/** Codes of the configured i18n locales. */
-export async function configuredLocales(strapi: Core.Strapi): Promise<string[]> {
-  const locales = (await strapi.plugin('i18n').service('locales').find()) as { code: string }[]
-  return locales.map((locale) => locale.code)
 }
 
 /**
@@ -37,14 +50,14 @@ export async function createMissingAuthorLocales(
   strapi: Core.Strapi,
   documentId: unknown,
   base: AuthorBase,
-  existing: string[],
-  locales: string[]
+  existing: readonly unknown[],
+  locales: readonly unknown[]
 ): Promise<number> {
   let created = 0
   for (const locale of locales) {
     if (existing.includes(locale)) continue
     // Updating a locale the document does not have yet creates that localization.
-    await authors(strapi).update({
+    await callMethod(strapi.documents(AUTHOR_UID), 'update', AUTHOR_UID, {
       documentId,
       locale,
       data: {
@@ -64,19 +77,19 @@ export async function createMissingAuthorLocales(
  */
 async function localizeFrom(
   strapi: Core.Strapi,
-  documentId: string,
-  locale: string | undefined
+  documentId: unknown,
+  locale: unknown
 ): Promise<number> {
-  const row = (await strapi.db.query(AUTHOR_UID).findOne({
+  const row: unknown = await strapi.db.query(AUTHOR_UID).findOne({
     where: { documentId, ...(locale ? { locale } : {}) },
     populate: ['avatar'],
-  })) as (AuthorBase & { locale: string }) | null
+  })
   if (!row) return 0
   return createMissingAuthorLocales(
     strapi,
     documentId,
-    row,
-    [row.locale],
+    authorBaseOf(row),
+    [propertyOf(row, 'locale', AUTHOR_UID)],
     await configuredLocales(strapi)
   )
 }
@@ -86,21 +99,28 @@ async function localizeFrom(
  * when a locale is added after the authors exist. Returns how many were created.
  */
 export async function createAuthorsForLocale(strapi: Core.Strapi, code: string): Promise<number> {
-  const rows = (await strapi.db.query(AUTHOR_UID).findMany({
+  const rows: unknown[] = await strapi.db.query(AUTHOR_UID).findMany({
     populate: ['avatar'],
     orderBy: { id: 'asc' },
-  })) as (AuthorBase & { documentId: string; locale: string | null })[]
-  const byDocument = new Map<string, [(typeof rows)[number], ...typeof rows]>()
+  })
+  const byDocument = new Map<unknown, [unknown, ...unknown[]]>()
   for (const row of rows) {
-    const group = byDocument.get(row.documentId)
-    byDocument.set(row.documentId, group ? [...group, row] : [row])
+    const documentId = propertyOf(row, 'documentId', AUTHOR_UID)
+    const group = byDocument.get(documentId)
+    byDocument.set(documentId, group ? [...group, row] : [row])
   }
   let created = 0
   for (const [documentId, localizations] of byDocument) {
-    const existing = localizations.map((row) => row.locale).filter((l): l is string => !!l)
-    created += await createMissingAuthorLocales(strapi, documentId, localizations[0], existing, [
-      code,
-    ])
+    const existing = localizations
+      .map((row) => propertyOf(row, 'locale', AUTHOR_UID))
+      .filter(Boolean)
+    created += await createMissingAuthorLocales(
+      strapi,
+      documentId,
+      authorBaseOf(localizations[0]),
+      existing,
+      [code]
+    )
   }
   return created
 }
@@ -131,13 +151,13 @@ export function registerAuthorLocalesMiddleware(strapi: Core.Strapi): void {
 
     const result = await next()
     // The extra localizations are written after the create commits: not atomic.
+    const documentId = optionalMember(result, 'documentId')
     if (context.action === 'create') {
-      const created = result as { documentId?: string; locale?: string } | undefined
-      if (created?.documentId) await localizeFrom(strapi, created.documentId, created.locale)
+      if (documentId) await localizeFrom(strapi, documentId, optionalMember(result, 'locale'))
     } else if (context.action === 'clone') {
-      const cloned = result as { documentId?: string; entries?: { locale?: string }[] } | undefined
-      if (cloned?.documentId) {
-        await localizeFrom(strapi, cloned.documentId, cloned.entries?.[0]?.locale)
+      if (documentId) {
+        const first = optionalMember(optionalMember(result, 'entries'), '0')
+        await localizeFrom(strapi, documentId, optionalMember(first, 'locale'))
       }
     }
     return result

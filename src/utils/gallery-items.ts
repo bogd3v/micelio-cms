@@ -7,6 +7,7 @@
 import { REUSABLE_BLOCK_UID } from '@micelio/strapi-plugin-core/strapi-server'
 import type { Core } from '@strapi/strapi'
 import { ABOUT_UID, ARTICLE_UID, PAGE_UID } from '../constants/uids'
+import { isRecord, optionalMember } from './shape'
 
 const GALLERY = 'section.gallery'
 /** The dynamic zone that may hold a gallery, by content type. */
@@ -28,11 +29,14 @@ const ZONES: Record<string, string> = {
  */
 export function defaultGalleryItems(strapi: Core.Strapi): void {
   strapi.documents.use(async (context, next) => {
-    const { data } = context.params as { data?: Record<string, unknown> }
-    const blocks = context.action === 'create' ? data?.[String(ZONES[context.uid])] : undefined
+    const data = optionalMember(context.params, 'data')
+    const zone = String(ZONES[context.uid])
+    const blocks = context.action === 'create' ? optionalMember(data, zone) : undefined
     if (Array.isArray(blocks)) {
-      for (const block of blocks as ({ __component?: string; items?: unknown } | null)[]) {
-        if (block?.__component === GALLERY && block.items === undefined) block.items = []
+      for (const block of blocks) {
+        if (isRecord(block) && block.__component === GALLERY && block.items === undefined) {
+          block.items = []
+        }
       }
     }
     return next()

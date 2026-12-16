@@ -42,16 +42,25 @@ function safeStringify(entry: Record<string, unknown>): string {
 
 /** A message as text; objects are written as JSON, not `[object Object]`. */
 function messageToString(message: unknown): string {
-  if (typeof message === 'string') return message
-  if (message === undefined || message === null) return ''
-  if (typeof message === 'object') {
-    try {
-      return JSON.stringify(message, replacer)
-    } catch {
-      return '[unserialisable]'
-    }
+  switch (typeof message) {
+    case 'string':
+      return message
+    case 'undefined':
+      return ''
+    case 'object':
+      if (message === null) return ''
+      try {
+        return JSON.stringify(message, replacer)
+      } catch {
+        return '[unserialisable]'
+      }
+    case 'number':
+    case 'bigint':
+    case 'boolean':
+    case 'symbol':
+    case 'function':
+      return String(message)
   }
-  return String(message)
 }
 
 /**

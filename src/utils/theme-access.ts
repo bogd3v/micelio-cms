@@ -3,6 +3,15 @@ import type { Core } from '@strapi/strapi'
 import { errors } from '@strapi/utils'
 import { SITE_UID } from '@micelio/strapi-plugin-core/strapi-server'
 import { SUPER_ADMIN_ROLE_CODE, THEMES_MANAGE_PERMISSION } from '../constants/theme-registry'
+import {
+  callFunction,
+  callMethod,
+  hasMember,
+  objectOf,
+  optionalMember,
+  propertyOf,
+  textOf,
+} from './shape'
 
 type Fields = Record<string, unknown>
 
@@ -13,28 +22,20 @@ interface RequestState {
   route?: { info?: { pluginName?: string } }
 }
 
-/** What a Document Service write carries, as far as the guard reads it. */
+/** What a Document Service write carries, as far as the guard reads it, as the caller sent it. */
 interface WriteParams {
-  data?: Fields
-  documentId?: string
-  locale?: string
+  data: object
+  documentId: unknown
+  locale: unknown
 }
 
-/** The part of the Content Manager's permission checker that drops what a role may not write. */
-interface PermissionChecker {
-  sanitizeCreateInput(data: Fields): Promise<Fields>
-  sanitizeUpdateInput(entity: Fields): (data: Fields) => Promise<Fields>
-}
-
+/** The Content Manager's permission checker, which drops what a role may not write. */
+const CHECKER = "the Content Manager's permission checker"
 /** The Content Manager's populate of every relation and component of a type, at any depth. */
-type PopulateBuilder = (uid: string) => {
-  populateDeep(): { build(): Promise<Record<string, never>> }
-}
-
-/** The part of the i18n plugin that copies what every language of a document shares, without row ids. */
-interface SharedFields {
-  copyNonLocalizedAttributes(model: unknown, entry: Fields): Fields
-}
+const POPULATE = "the Content Manager's populate builder"
+/** The i18n plugin's copy of what every language of a document shares, without row ids. */
+const SHARED = "the i18n plugin's content-types service"
+const MODELS = 'the schema of a component'
 
 /** The Document Service actions whose `params.data` is written to the document (`clone` copies the source, then applies `data`). */
 const WRITES = new Set(['create', 'update', 'clone'])
@@ -55,19 +56,19 @@ const mayChangeTheme = (state: RequestState): boolean =>
  * row id, no `__temp_key__` of the admin's form), with `null` for an empty or absent one. Accent
  * overrides are sorted by mode, as the Customize page sends them: their order means nothing.
  */
-function valuesOf(strapi: Core.Strapi, uid: string, component: unknown): Fields {
+function valuesOf(strapi: Core.Strapi, uid: unknown, component: unknown): Fields {
   const fields = isRecord(component) ? component : {}
-  const { attributes } = strapi.getModel(uid as never) as unknown as {
-    attributes: Record<string, { type: string; component?: string; repeatable?: boolean }>
-  }
-  const read = ([name, attribute]: [string, (typeof attributes)[string]]): [string, unknown] => {
+  const model = callMethod(strapi, 'getModel', MODELS, uid)
+  const attributes = objectOf(propertyOf(model, 'attributes', MODELS), MODELS)
+  const read = ([name, attribute]: [string, unknown]): [string, unknown] => {
     const value = fields[name]
-    if (attribute.type !== 'component' || !attribute.component) {
+    const inner = propertyOf(attribute, 'component', MODELS)
+    if (propertyOf(attribute, 'type', MODELS) !== 'component' || !inner) {
       return [name, value === undefined || value === '' ? null : value]
     }
-    const inner = attribute.component
-    if (!attribute.repeatable) return [name, valuesOf(strapi, inner, value)]
-    const items = (Array.isArray(value) ? value : []).map((item) => valuesOf(strapi, inner, item))
+    if (!propertyOf(attribute, 'repeatable', MODELS)) return [name, valuesOf(strapi, inner, value)]
+    const list: unknown[] = Array.isArray(value) ? value : []
+    const items = list.map((item) => valuesOf(strapi, inner, item))
     return [name, items.sort((a, b) => String(a.mode).localeCompare(String(b.mode)))]
   }
   return Object.fromEntries(Object.entries(attributes).map(read))
@@ -82,16 +83,18 @@ async function storedSite(
   strapi: Core.Strapi,
   action: string,
   params: WriteParams
-): Promise<{ site: Fields; hasLocale: boolean }> {
-  const documentId = action === 'create' ? params.data?.documentId : params.documentId
+): Promise<{ site: unknown; hasLocale: boolean }> {
+  const documentId =
+    action === 'create' ? optionalMember(params.data, 'documentId') : params.documentId
   if (!documentId) return { site: {}, hasLocale: false }
-  const builder = strapi.plugin(CONTENT_MANAGER).service('populate-builder') as PopulateBuilder
-  const populate = await builder(SITE_UID).populateDeep().build()
-  const rows = (await strapi.db.query(SITE_UID).findMany({
-    where: { documentId: String(documentId) },
+  const builder: unknown = strapi.plugin(CONTENT_MANAGER).service('populate-builder')
+  const deep = callMethod(callFunction(builder, POPULATE, SITE_UID), 'populateDeep', POPULATE)
+  const populate: unknown = await callMethod(deep, 'build', POPULATE)
+  const rows: unknown[] = await strapi.db.query(SITE_UID).findMany({
+    where: { documentId: textOf(documentId) },
     populate,
-  })) as Fields[]
-  const row = rows.find(({ locale }) => locale === params.locale)
+  })
+  const row = rows.find((stored) => propertyOf(stored, 'locale', SITE_UID) === params.locale)
   // The theme is not localized: a locale the site does not have yet starts from the same one.
   return { site: row ?? rows[0] ?? {}, hasLocale: row !== undefined }
 }
@@ -102,13 +105,14 @@ async function storedSite(
  */
 async function keepTheme(strapi: Core.Strapi, action: string, params: WriteParams): Promise<void> {
   const { data } = params
-  if (!data) return
-  delete data.theme
-  if (action !== 'create' || !data.documentId) return
-  const shared = strapi.plugin('i18n').service('content-types') as SharedFields
+  Reflect.deleteProperty(data, 'theme')
+  if (action !== 'create' || !optionalMember(data, 'documentId')) return
+  const shared: unknown = strapi.plugin('i18n').service('content-types')
   const { site } = await storedSite(strapi, action, params)
-  const { theme } = shared.copyNonLocalizedAttributes(strapi.contentType(SITE_UID), site)
-  if (theme) data.theme = theme
+  const model = strapi.contentType(SITE_UID)
+  const copied = callMethod(shared, 'copyNonLocalizedAttributes', SHARED, model, site)
+  const theme = propertyOf(copied, 'theme', SHARED)
+  if (theme) Reflect.set(data, 'theme', theme)
 }
 
 /**
@@ -124,18 +128,21 @@ async function keepTheme(strapi: Core.Strapi, action: string, params: WriteParam
  */
 async function wouldChangeTheme(
   strapi: Core.Strapi,
-  context: { action: string; params: WriteParams; checker: PermissionChecker },
+  context: { action: string; params: WriteParams; checker: unknown },
   sent: unknown
 ): Promise<boolean> {
   const { action, params, checker } = context
   const { site, hasLocale } = await storedSite(strapi, action, params)
+  // The checker's sanitizers are closures that do not read `this`.
   const narrow =
     action === 'update' && hasLocale
-      ? checker.sanitizeUpdateInput(site)
-      : checker.sanitizeCreateInput
-  const { theme } = await narrow({ theme: site.theme ?? null })
+      ? callMethod(checker, 'sanitizeUpdateInput', CHECKER, site)
+      : propertyOf(checker, 'sanitizeCreateInput', CHECKER)
+  const narrowed = async (theme: unknown): Promise<unknown> =>
+    propertyOf(await callFunction(narrow, CHECKER, { theme }), 'theme', CHECKER)
+  const theme = await narrowed(propertyOf(site, 'theme', SITE_UID) ?? null)
   const stored = isRecord(theme) ? theme : {}
-  const { theme: written } = await narrow({ theme: sent })
+  const written = await narrowed(sent)
   const isMerged =
     isRecord(written) &&
     (action === 'clone' ||
@@ -171,19 +178,25 @@ async function wouldChangeTheme(
 export function restrictThemeWrites(strapi: Core.Strapi): void {
   strapi.documents.use(async (context, next) => {
     if (context.uid !== SITE_UID || !WRITES.has(context.action)) return next()
-    const params = context.params as WriteParams
-    const { data } = params
-    if (!data) return next()
+    const sentData = optionalMember(context.params, 'data')
+    if (!sentData) return next()
 
     const request = strapi.requestContext.get()
     const state = request?.state as RequestState | undefined
     if (!state) return next()
 
     const isFromForm = state.route?.info?.pluginName === CONTENT_MANAGER
-    const body = (request?.request.body ?? {}) as Fields
+    const body: unknown = request?.request.body ?? {}
     // On a create that names an existing site and sends no theme, the core puts the stored one in
     // `data` before this guard: nobody sent it.
-    const isFilledByCore = isFromForm && context.action === 'create' && !('theme' in body)
+    const isFilledByCore =
+      isFromForm && context.action === 'create' && !hasMember(body, 'theme', 'the request body')
+    const data = objectOf(sentData, 'the data of a write')
+    const params: WriteParams = {
+      data,
+      documentId: optionalMember(context.params, 'documentId'),
+      locale: optionalMember(context.params, 'locale'),
+    }
     if (!('theme' in data) || isFilledByCore) {
       await keepTheme(strapi, context.action, params)
       return next()
@@ -197,18 +210,20 @@ export function restrictThemeWrites(strapi: Core.Strapi): void {
       return next()
     }
 
-    const checker = strapi
-      .plugin(CONTENT_MANAGER)
-      .service('permission-checker')
-      .create({ userAbility: state.userAbility, model: SITE_UID }) as PermissionChecker
+    const checkers: unknown = strapi.plugin(CONTENT_MANAGER).service('permission-checker')
+    const ability = { userAbility: state.userAbility, model: SITE_UID }
+    const checker = callMethod(checkers, 'create', CHECKER, ability)
     // Strapi adds an empty value to a clone for each field the role may not write, so the theme a
     // person sent is read from the body: with none, the clone keeps the theme of its source.
-    const sent = context.action === 'clone' ? await checker.sanitizeCreateInput(body) : data
-    const isSent = 'theme' in sent
+    const sent: unknown =
+      context.action === 'clone'
+        ? await callMethod(checker, 'sanitizeCreateInput', CHECKER, body)
+        : data
+    const isSent = hasMember(sent, 'theme', CHECKER)
     if (isSent && isAllowed) return next()
     if (isSent) {
       const write = { action: context.action, params, checker }
-      if (await wouldChangeTheme(strapi, write, sent.theme)) {
+      if (await wouldChangeTheme(strapi, write, optionalMember(sent, 'theme'))) {
         // Not `ForbiddenError`: Strapi answers it with "Forbidden" and drops the message.
         throw new errors.PolicyError(
           `Changing the theme of a site needs the permission "Change the theme of a site" (${THEMES_MANAGE_PERMISSION}). Nothing was saved.`

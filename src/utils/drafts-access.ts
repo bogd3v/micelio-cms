@@ -2,8 +2,8 @@ import type { Core } from '@strapi/strapi'
 import { errors } from '@strapi/utils'
 import { EDITOR_ROLE_TYPE } from '../constants/roles'
 import { SECURITY_EVENTS } from '../constants/security-events'
-import type { AccessLogContext } from '../types/security-events'
 import { logAccessRefusal } from './access-log'
+import { optionalMember } from './shape'
 
 /** Document Service actions that return documents to the caller. */
 const READ_ACTIONS = new Set(['findMany', 'findOne', 'findFirst', 'count'])
@@ -86,7 +86,7 @@ function isGrantCheckedPreviewRoute(state: RequestState): boolean {
  */
 export function restrictDraftsToEditors(strapi: Core.Strapi): void {
   strapi.documents.use(async (context, next) => {
-    const status = (context.params as { status?: unknown }).status
+    const status = optionalMember(context.params, 'status')
     if (!READ_ACTIONS.has(context.action) || status === undefined || status === 'published') {
       return next()
     }
@@ -99,7 +99,7 @@ export function restrictDraftsToEditors(strapi: Core.Strapi): void {
     ) {
       logAccessRefusal(
         strapi,
-        strapi.requestContext.get() as AccessLogContext | undefined,
+        strapi.requestContext.get(),
         SECURITY_EVENTS.accessDraftRefused,
         'draft-requested'
       )

@@ -2,6 +2,7 @@ import type { Context } from 'koa'
 import { SECURITY_EVENTS, type SecurityEvent } from '../constants/security-events'
 import type { SecurityReason } from '../types/security-events'
 import { userIdFromState } from './auth-events'
+import { optionalMember } from './shape'
 
 /** A refused admin sign-in, with the reason when the error tells it. */
 export interface AdminLoginRefusal {
@@ -122,9 +123,7 @@ export const ADMIN_AUTH_ROUTES: readonly AdminAuthRoute[] = [
     logUnexpected: true,
     // An unknown or expired code is an ApplicationError; a rejected password is a ValidationError.
     reason: ({ error }) =>
-      (error as { name?: unknown } | undefined)?.name === 'ApplicationError'
-        ? 'invalid-code'
-        : undefined,
+      optionalMember(error, 'name') === 'ApplicationError' ? 'invalid-code' : undefined,
   },
   {
     method: 'POST',
@@ -185,15 +184,14 @@ export const ADMIN_AUTH_ROUTES: readonly AdminAuthRoute[] = [
 /** Message of the error a route answered with, thrown or written to the body. */
 function messageOf({ ctx, error }: AdminAnswer): unknown {
   if (error instanceof Error) return error.message
-  return (ctx.body as { error?: { message?: unknown } } | null | undefined)?.error?.message
+  return optionalMember(optionalMember(ctx.body, 'error'), 'message')
 }
 
-/** The `details` of the error a route answered with. */
-function detailsOf({ ctx, error }: AdminAnswer): Record<string, unknown> {
+/** The `details` of the error a route answered with; an empty object when it has none. */
+function detailsOf({ ctx, error }: AdminAnswer): object {
   const details =
-    (error as { details?: unknown } | null | undefined)?.details ??
-    (ctx.body as { error?: { details?: unknown } } | null | undefined)?.error?.details
-  return typeof details === 'object' && details !== null ? (details as Record<string, unknown>) : {}
+    optionalMember(error, 'details') ?? optionalMember(optionalMember(ctx.body, 'error'), 'details')
+  return typeof details === 'object' && details !== null ? details : {}
 }
 
 /**
@@ -204,9 +202,11 @@ function detailsOf({ ctx, error }: AdminAnswer): Record<string, unknown> {
 function refusedFields(answer: AdminAnswer): Set<string> {
   const details = detailsOf(answer)
   const fields = new Set(Object.keys(details))
-  if (Array.isArray(details.errors)) {
-    for (const entry of details.errors as Array<{ path?: unknown }>) {
-      const path = Array.isArray(entry?.path) ? entry.path[0] : entry?.path
+  const errors: unknown = optionalMember(details, 'errors')
+  if (Array.isArray(errors)) {
+    for (const entry of errors) {
+      const named = optionalMember(entry, 'path')
+      const path: unknown = Array.isArray(named) ? named[0] : named
       if (typeof path === 'string') fields.add(String(path.split('.')[0]))
     }
   }
@@ -221,13 +221,15 @@ function refusedFields(answer: AdminAnswer): Set<string> {
  */
 function isPasswordChange(answer: AdminAnswer): boolean {
   const { ctx } = answer
-  const body = (ctx.request as unknown as { body?: Record<string, unknown> }).body
+  const body = optionalMember(ctx.request, 'body')
+  const currentPassword = optionalMember(body, 'currentPassword')
+  const password = optionalMember(body, 'password')
   if (
     userIdFromState(ctx.state.user) === undefined ||
-    typeof body?.currentPassword !== 'string' ||
-    body.currentPassword === '' ||
-    typeof body.password !== 'string' ||
-    body.password === ''
+    typeof currentPassword !== 'string' ||
+    currentPassword === '' ||
+    typeof password !== 'string' ||
+    password === ''
   ) {
     return false
   }

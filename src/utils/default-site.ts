@@ -1,5 +1,6 @@
 import type { Core } from '@strapi/strapi'
 import { SITE_UID } from '@micelio/strapi-plugin-core/strapi-server'
+import { optionalMember, propertyOf, stringOf } from './shape'
 
 /** A relation value that names one site by the id of its row. */
 export interface SiteRelation {
@@ -19,12 +20,13 @@ export interface SiteRelation {
  * @throws `Error` when no site has `isDefault`: the entry could not be created.
  */
 export async function defaultSiteRelation(strapi: Core.Strapi): Promise<SiteRelation> {
-  const site = (await strapi.db.query(SITE_UID).findOne({
+  const site: unknown = await strapi.db.query(SITE_UID).findOne({
     where: { isDefault: true },
     select: ['id'],
-  })) as { id: number } | null
+  })
   if (!site) throw new Error('There is no default site: the core plugin creates it at boot')
-  return { id: site.id }
+  // The database answers the id as a number; `Number` keeps it as it is.
+  return { id: Number(propertyOf(site, 'id', SITE_UID)) }
 }
 
 /**
@@ -35,11 +37,13 @@ export async function defaultSiteRelation(strapi: Core.Strapi): Promise<SiteRela
  * use to name it, since a `documentId` addresses the same site in every locale.
  *
  * @returns The `documentId`, or `null` when no site has `isDefault`.
+ * @throws `TypeError` when the stored `documentId` is not a string.
  */
 export async function defaultSiteDocumentId(strapi: Core.Strapi): Promise<string | null> {
-  const site = (await strapi.db.query(SITE_UID).findOne({
+  const site: unknown = await strapi.db.query(SITE_UID).findOne({
     where: { isDefault: true },
     select: ['documentId'],
-  })) as { documentId: string } | null
-  return site?.documentId ?? null
+  })
+  const documentId = optionalMember(site, 'documentId')
+  return documentId === undefined || documentId === null ? null : stringOf(documentId, SITE_UID)
 }

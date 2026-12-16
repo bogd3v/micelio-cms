@@ -14,7 +14,7 @@ export interface AppKeyHost {
  */
 export function appKeySecret(strapi: AppKeyHost, label: string): Buffer {
   const keys = strapi.config.get<unknown>('server.app.keys')
-  const first = Array.isArray(keys) ? keys[0] : undefined
+  const first: unknown = Array.isArray(keys) ? keys[0] : undefined
   if (typeof first !== 'string' || first.trim() === '') {
     throw new Error(`APP_KEYS is missing or empty: cannot derive the key for ${label}`)
   }

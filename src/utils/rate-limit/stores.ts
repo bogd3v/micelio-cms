@@ -13,6 +13,7 @@ import {
   TOKEN_LOOKUP_LIMIT,
 } from '../../constants/rate-limit'
 import type { RateLimitConfig, RateLimitGroupName, RateLimitRule } from '../../types/rate-limit'
+import { optionalMember } from '../shape'
 import { hmacKey } from './keys'
 import type { RateLimitDecision } from './types'
 
@@ -38,14 +39,17 @@ export interface Limiters {
 
 type Warn = (key: string, message: string) => void
 
+const isCeiling = (name: LimiterName): name is `ceiling:${RateLimitGroupName}` =>
+  name.startsWith('ceiling:')
+
 function ruleOf(config: RateLimitConfig, name: LimiterName): RateLimitRule | null {
   if (name === 'token') return config.token
-  if (name.startsWith('ceiling:')) {
-    const own = config.groups[name.slice('ceiling:'.length) as RateLimitGroupName]
+  if (isCeiling(name)) {
+    const own = Object.entries(config.groups).find(([group]) => `ceiling:${group}` === name)?.[1]
     return own ? { points: own.points * FORWARDER_CEILING_FACTOR, duration: own.duration } : null
   }
   if (name === 'token-lookup') return { ...TOKEN_LOOKUP_LIMIT }
-  return config.groups[name as RateLimitGroupName]
+  return config.groups[name]
 }
 
 /**
@@ -149,13 +153,13 @@ export function createLimiters(
       for (const limiter of limiters.values()) {
         // rate-limiter-flexible 11.2.1 has no public way to stop its prune
         // timer; these private fields must be rechecked on any version bump.
-        const timed = limiter as unknown as {
-          _clearExpiredTimeoutId?: NodeJS.Timeout
-          _clearExpiredHourAgo?: () => void
-        }
-        if (timed._clearExpiredTimeoutId) clearTimeout(timed._clearExpiredTimeoutId)
+        const timer = optionalMember(limiter, '_clearExpiredTimeoutId')
+        // `clearTimeout` takes the timer as Node made it; its type does not take an unknown value.
+        if (timer) Reflect.apply(clearTimeout, undefined, [timer])
         // A prune already running would schedule the next one on a closed pool.
-        if (timed._clearExpiredHourAgo) timed._clearExpiredHourAgo = () => undefined
+        if (optionalMember(limiter, '_clearExpiredHourAgo')) {
+          Reflect.set(limiter, '_clearExpiredHourAgo', () => undefined)
+        }
       }
       limiters.clear()
       await client?.destroy()

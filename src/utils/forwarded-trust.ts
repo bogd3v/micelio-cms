@@ -1,6 +1,7 @@
 import type Koa from 'koa'
 import type { ClientIpSettings } from './rate-limit/types'
 import { trustsForwardedHeaders } from './client-ip'
+import { optionalMember } from './shape'
 
 type Getter = (this: Koa.Request) => string
 
@@ -36,7 +37,7 @@ export function installForwardedTrust(app: Koa, settings: ClientIpSettings): voi
     if (trusted(request)) return forwarded[name].call(request)
     // The same reading Koa does with `proxy` off.
     if (name === 'protocol') {
-      return (request.req.socket as { encrypted?: boolean }).encrypted ? 'https' : 'http'
+      return optionalMember(request.req.socket, 'encrypted') ? 'https' : 'http'
     }
     const http2 = request.req.httpVersionMajor >= 2
     return String(http2 ? (request.req.headers[':authority'] ?? '') : request.get('Host'))

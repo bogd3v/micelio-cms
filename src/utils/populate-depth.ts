@@ -1,7 +1,7 @@
 type Options = Record<string, unknown>
 
 function isObject(value: unknown): value is Options {
-  return value != null && typeof value === 'object' && !Array.isArray(value)
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
 /** Levels an options object adds below its relation: its fragments (`on`) and its `populate`. */

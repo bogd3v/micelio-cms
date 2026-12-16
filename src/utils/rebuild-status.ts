@@ -6,6 +6,7 @@ import type {
   RebuildReasonDetail,
   RebuildThemeRule,
 } from '../types/rebuild-status'
+import { propertyOf } from './shape'
 
 /** Largest part of the status file that is read, in bytes. */
 const STATUS_MAX_BYTES = 16 * 1024
@@ -36,8 +37,20 @@ const SETTINGS_INVALID =
 // that say the id is missing or not valid are captured, to tell `theme-id` from the rest of `pin`.
 const THEME_NAMED =
   '(the default theme|a version or a digest with no theme id|a theme id that is not valid|"(?=[^"]{1,64}")[a-z0-9]+(?:-[a-z0-9]+)*")'
+/** The rules the switch names when it refuses a theme. */
+const THEME_RULES: readonly RebuildThemeRule[] = [
+  'pin',
+  'unknown',
+  'code',
+  'off',
+  'tier',
+  'limit',
+  'registry',
+  'install',
+  'integrity',
+]
 const THEME_REFUSED = new RegExp(
-  `^Static theme: the theme the site settings name \\(${THEME_NAMED}\\) was not used \\((pin|unknown|code|off|tier|limit|registry|install|integrity)\\): (.*)$`
+  `^Static theme: the theme the site settings name \\(${THEME_NAMED}\\) was not used \\((${THEME_RULES.join('|')})\\): (.*)$`
 )
 const THEME_NOT_READY = new RegExp(
   `^Static theme: the theme the site settings name \\(${THEME_NAMED}\\) was not ready after (\\d{1,6}) s$`
@@ -79,8 +92,9 @@ function parseReason(line: string): RebuildReason {
   }
   if (SETTINGS_INVALID.test(text)) return { ...NOTHING, code: 'settings-invalid' }
   const refused = THEME_REFUSED.exec(text)
-  if (refused) {
-    const rule = refused[2] as RebuildThemeRule
+  // The pattern captures only a rule of the list, so `rule` is found whenever the line matches.
+  const rule = THEME_RULES.find((name) => name === refused?.[2])
+  if (refused && rule) {
     return {
       ...NOTHING,
       code: 'theme-refused',
@@ -151,7 +165,7 @@ export async function readLastRebuild(
   try {
     handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
+    if (propertyOf(error, 'code', 'an error of the file system') === 'ENOENT') return null
     throw error
   }
   try {

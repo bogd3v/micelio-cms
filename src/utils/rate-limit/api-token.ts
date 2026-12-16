@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { Core } from '@strapi/strapi'
+import { callMethod, optionalMember, propertyOf } from '../shape'
 
 /** The kind of API token a bearer belongs to. */
 type TokenKind = 'content-api' | 'admin'
@@ -10,16 +11,7 @@ interface TokenInfo {
   id: number
 }
 
-interface StoredToken {
-  id: number
-  kind?: string | null
-  expiresAt?: string | Date | null
-}
-
-interface TokenService {
-  hash(accessKey: string): string
-  getByAccessKey(hash: string): Promise<StoredToken | null | undefined>
-}
+const TOKEN_SERVICE = "the admin's api-token-content-api service"
 
 /** Entries kept, each way: the cache must not grow with attacker-chosen bearers. */
 const CACHE_SIZE = 500
@@ -47,9 +39,17 @@ export function isTokenCandidate(token: string): boolean {
   return token.split('.').length !== 3
 }
 
+/**
+ * The time of a stored date as `new Date(value)` reads it, whatever the database answers: a `Date`, a
+ * string or a number. Built with `Reflect.construct` because the type of the constructor does not
+ * take an unknown value.
+ */
+const timeOf = (value: unknown): number =>
+  Reflect.apply(Date.prototype.getTime, Reflect.construct(Date, [value]), [])
+
 /** Bounded map with expiry, oldest entry out first. */
 class TtlCache<V> {
-  private entries = new Map<string, { value: V; expires: number }>()
+  private readonly entries = new Map<string, { value: V; expires: number }>()
 
   get(key: string, now: number): V | undefined {
     const entry = this.entries.get(key)
@@ -94,16 +94,21 @@ export function createTokenResolver(strapi: Core.Strapi, now = Date.now): TokenR
   const pending = new Map<string, Promise<TokenInfo | null>>()
   const cacheKey = (token: string) => createHash('sha256').update(token).digest('hex')
 
-  const service = (): TokenService =>
-    (strapi.admin as unknown as { services: Record<'api-token-content-api', TokenService> })
-      .services['api-token-content-api']
+  const service = (): unknown =>
+    propertyOf(
+      propertyOf(strapi.admin, 'services', TOKEN_SERVICE),
+      'api-token-content-api',
+      TOKEN_SERVICE
+    )
 
   const fetchToken = async (token: string, key: string): Promise<TokenInfo | null> => {
     try {
       const tokens = service()
-      const stored = await tokens.getByAccessKey(tokens.hash(token))
-      const kind = stored?.kind ?? 'content-api'
-      const expiresAt = stored?.expiresAt ? new Date(stored.expiresAt).getTime() : null
+      const hash = callMethod(tokens, 'hash', TOKEN_SERVICE, token)
+      const stored = await callMethod(tokens, 'getByAccessKey', TOKEN_SERVICE, hash)
+      const kind = optionalMember(stored, 'kind') ?? 'content-api'
+      const expires = optionalMember(stored, 'expiresAt')
+      const expiresAt = expires ? timeOf(expires) : null
       const current = now()
       if (!stored || (kind !== 'content-api' && kind !== 'admin')) {
         misses.set(key, true, current + NEGATIVE_TTL_MS)
@@ -113,7 +118,8 @@ export function createTokenResolver(strapi: Core.Strapi, now = Date.now): TokenR
         misses.set(key, true, current + NEGATIVE_TTL_MS)
         return null
       }
-      const info: TokenInfo = { kind, id: stored.id }
+      // The database answers the id as a number; `Number` keeps it as it is.
+      const info: TokenInfo = { kind, id: Number(propertyOf(stored, 'id', TOKEN_SERVICE)) }
       const ttl =
         expiresAt === null ? POSITIVE_TTL_MS : Math.min(POSITIVE_TTL_MS, expiresAt - current)
       hits.set(key, info, current + ttl)

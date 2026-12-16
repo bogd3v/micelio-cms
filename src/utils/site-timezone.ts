@@ -4,6 +4,7 @@
  */
 
 import { errors } from '@strapi/utils'
+import { textOf } from './shape'
 
 /** Rejects a timezone the runtime does not know and normalizes its case. Empty, null or absent is allowed. */
 export function assertTimezoneValid(data: Record<string, unknown>): void {
@@ -23,7 +24,7 @@ export function assertTimezoneValid(data: Record<string, unknown>): void {
     }
   }
 
-  const message = `"${String(timezone)}" is not a known IANA timezone`
+  const message = `"${textOf(timezone)}" is not a known IANA timezone`
   throw new errors.ValidationError(message, {
     errors: [{ path: ['timezone'], message, name: 'ValidationError' }],
   })

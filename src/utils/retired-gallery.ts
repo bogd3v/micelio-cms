@@ -9,6 +9,7 @@ import { REUSABLE_BLOCK_UID } from '@micelio/strapi-plugin-core/strapi-server'
 import type { Core } from '@strapi/strapi'
 import { errors } from '@strapi/utils'
 import { ABOUT_UID, ARTICLE_UID } from '../constants/uids'
+import { isRecord, optionalMember } from './shape'
 
 const SLIDER = 'shared.slider'
 const GALLERY = 'section.gallery'
@@ -17,13 +18,11 @@ const BLOCKS_UIDS: ReadonlySet<string> = new Set([ARTICLE_UID, ABOUT_UID, REUSAB
 /** The actions that write `data`; `clone` takes it too (the Content Manager's duplicate). */
 const WRITE_ACTIONS: ReadonlySet<string> = new Set(['create', 'update', 'clone'])
 
-type Block = { __component?: string; images?: unknown } | null | undefined
-
 /** Whether a media value in the Document Service's input points at a file, in any of its forms. */
 function holdsFile(value: unknown): boolean {
   if (Array.isArray(value)) return value.some(holdsFile)
-  if (value === null || typeof value !== 'object') return Boolean(value)
-  const { set, connect, id, documentId } = value as Record<string, unknown>
+  if (!isRecord(value)) return Boolean(value)
+  const { set, connect, id, documentId } = value
   return Boolean(id || documentId) || holdsFile(set) || holdsFile(connect)
 }
 
@@ -33,15 +32,17 @@ function holdsFile(value: unknown): boolean {
  * Manager sends back every field it read.
  */
 export function assertNoRetiredGallery(data: Record<string, unknown>, zone: string): void {
-  if (!Array.isArray(data[zone])) return
-  for (const [index, block] of (data[zone] as Block[]).entries()) {
+  const blocks = data[zone]
+  if (!Array.isArray(blocks)) return
+  for (const [index, block] of blocks.entries()) {
+    const component = optionalMember(block, '__component')
     let field: string
     let message: string
-    if (block?.__component === SLIDER) {
+    if (component === SLIDER) {
       field = '__component'
       message =
         'shared.slider is retired: use a gallery (section.gallery) of variant slider, with its images in items'
-    } else if (block?.__component === GALLERY && holdsFile(block.images)) {
+    } else if (component === GALLERY && holdsFile(optionalMember(block, 'images'))) {
       field = 'images'
       message =
         'The images of a gallery are retired: use items, each with its file, caption and credit'
@@ -59,8 +60,8 @@ export function assertNoRetiredGallery(data: Record<string, unknown>, zone: stri
 export function refuseRetiredGallery(strapi: Core.Strapi): void {
   strapi.documents.use(async (context, next) => {
     if (BLOCKS_UIDS.has(context.uid) && WRITE_ACTIONS.has(context.action)) {
-      const { data } = context.params as { data?: Record<string, unknown> }
-      if (data) assertNoRetiredGallery(data, 'blocks')
+      const data = optionalMember(context.params, 'data')
+      if (isRecord(data)) assertNoRetiredGallery(data, 'blocks')
     }
     return next()
   })
