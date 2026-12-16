@@ -3,6 +3,7 @@ import { describe, it, expect, beforeAll, afterAll, jest } from '@jest/globals'
 import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { hashSubscriberTokens } from '../src/migrations/hash-subscriber-tokens'
+import { apiTokens, rowsOf, type Answer } from './helpers/typed-reads'
 
 const SUBSCRIBER_UID = 'api::subscriber.subscriber'
 
@@ -14,15 +15,20 @@ describe('Hashing of legacy subscriber tokens', () => {
   let auth: { Authorization: string }
 
   const http = () => request(strapi.server.httpServer)
+  interface StoredTokens {
+    confirmationToken: string | null
+    unsubscribeToken: string | null
+  }
+  const subscribers = () => rowsOf<StoredTokens & { id: number }>(SUBSCRIBER_UID)
   const insert = (data: Record<string, unknown>) =>
-    strapi.db.query(SUBSCRIBER_UID).create({ data: { publishedAt: new Date(), ...data } })
-  const stored = (id: number) =>
-    strapi.db.query(SUBSCRIBER_UID).findOne({
+    subscribers().create({ data: { publishedAt: new Date(), ...data } })
+  const stored = async (id: number): Promise<StoredTokens> =>
+    (await subscribers().findOne({
       where: { id },
       select: ['confirmationToken', 'unsubscribeToken'],
-    }) as Promise<{ confirmationToken: string | null; unsubscribeToken: string | null }>
+    }))!
   const find = async (field: string, value: string): Promise<{ documentId: string }[]> => {
-    const res = await http()
+    const res: Answer<{ data: { documentId: string }[] }> = await http()
       .get('/api/subscribers')
       .query({ filters: { [field]: { $eq: value } } })
       .set(auth)
@@ -35,9 +41,11 @@ describe('Hashing of legacy subscriber tokens', () => {
 
   beforeAll(async () => {
     await setupStrapi()
-    const { accessKey } = await strapi
-      .service('admin::api-token')
-      .create({ name: 'frontend', type: 'full-access', lifespan: null })
+    const { accessKey } = await apiTokens().create({
+      name: 'frontend',
+      type: 'full-access',
+      lifespan: null,
+    })
     auth = { Authorization: `Bearer ${accessKey}` }
   })
 
@@ -107,11 +115,11 @@ describe('Hashing of legacy subscriber tokens', () => {
 
     const realQuery = strapi.db.query.bind(strapi.db)
     let interfered = false
-    const spy = jest.spyOn(strapi.db, 'query').mockImplementation(((uid: string) => {
+    const spy = jest.spyOn(strapi.db, 'query').mockImplementation((uid: string) => {
       const query = realQuery(uid)
       const findMany = query.findMany.bind(query)
-      query.findMany = (async (params: Parameters<typeof findMany>[0]) => {
-        const rows = await findMany(params)
+      query.findMany = (async (params: Parameters<typeof findMany>[0]): Promise<unknown[]> => {
+        const rows: unknown[] = await findMany(params)
         // A concurrent writer lands after the first read and before the update.
         if (interfered) return rows
         interfered = true
@@ -122,7 +130,7 @@ describe('Hashing of legacy subscriber tokens', () => {
         return rows
       }) as typeof query.findMany
       return query
-    }) as typeof strapi.db.query)
+    })
     try {
       await hashSubscriberTokens(strapi)
     } finally {
@@ -133,7 +141,7 @@ describe('Hashing of legacy subscriber tokens', () => {
   })
 
   it('creates no token of its own: a subscriber stored without tokens keeps none', async () => {
-    const created = await http()
+    const created: Answer<{ data: Partial<StoredTokens> }> = await http()
       .post('/api/subscribers')
       .set(auth)
       .send({ data: { email: 'bare@example.com' } })
@@ -142,12 +150,9 @@ describe('Hashing of legacy subscriber tokens', () => {
     expect(created.body.data.unsubscribeToken ?? null).toBeNull()
 
     await hashSubscriberTokens(strapi)
-    const rows = (await strapi.db
-      .query(SUBSCRIBER_UID)
-      .findMany({ select: ['confirmationToken', 'unsubscribeToken'] })) as {
-      confirmationToken: string | null
-      unsubscribeToken: string | null
-    }[]
+    const rows = await subscribers().findMany({
+      select: ['confirmationToken', 'unsubscribeToken'],
+    })
     for (const row of rows) {
       for (const value of [row.confirmationToken, row.unsubscribeToken]) {
         if (value !== null) expect(value).toMatch(HASH)

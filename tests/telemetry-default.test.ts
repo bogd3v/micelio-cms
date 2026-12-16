@@ -3,6 +3,7 @@ import path from 'path'
 import { describe, it, expect, beforeAll, afterAll } from '@jest/globals'
 import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
+import type { Answer } from './helpers/typed-reads'
 
 /** No request to Strapi's analytics host unless the operator opts in (ASVS V14.2.3). */
 describe('Telemetry and admin survey are off by default', () => {
@@ -28,12 +29,14 @@ describe('Telemetry and admin survey are off by default', () => {
   })
 
   it('/admin/init gives the admin app no project uuid', async () => {
-    const res = await request(strapi.server.httpServer).get('/admin/init').expect(200)
+    const res: Answer<{ data: { uuid: unknown } }> = await request(strapi.server.httpServer)
+      .get('/admin/init')
+      .expect(200)
     expect(res.body.data.uuid).toBe(false)
   })
 
   it('the admin survey flag is off', () => {
-    const flags = strapi.config.get('admin.flags') as { nps: boolean }
+    const flags = strapi.config.get<{ nps: boolean }>('admin.flags')
     expect(flags.nps).toBe(false)
   })
 })

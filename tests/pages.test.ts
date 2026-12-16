@@ -9,6 +9,14 @@ import { setPublicPermissions } from './helpers/permissions'
 import { revokePagePermissions } from '../src/migrations/page-permissions'
 import { defaultSiteRelation } from '../src/utils/default-site'
 import { elementAt } from './helpers/elements'
+import {
+  adminUsers,
+  locales as i18nLocales,
+  pluginService,
+  rowsOf,
+  uploads,
+  type Answer,
+} from './helpers/typed-reads'
 
 // Pages built from the section catalog (#75, micelio ADR 0005 section 11).
 
@@ -53,13 +61,13 @@ describe('Pages', () => {
     const filepath = path.join(dir, name)
     try {
       await writeFile(filepath, content)
-      const [file] = await strapi
-        .plugin('upload')
-        .service('upload')
-        .upload({
+      const file = elementAt(
+        await uploads().upload({
           files: { filepath, originalFilename: name, mimetype, size: content.length },
           data: { fileInfo: { name } },
-        })
+        }),
+        0
+      )
       return file.id
     } finally {
       await rm(dir, { recursive: true, force: true })
@@ -74,7 +82,7 @@ describe('Pages', () => {
     process.env.FRONTEND_API_TOKEN = FRONTEND_KEY
     process.env.BUILD_API_TOKEN = BUILD_KEY
     await setupStrapi()
-    const locales = strapi.plugin('i18n').service('locales')
+    const locales = i18nLocales()
     if (!(await locales.findByCode('es'))) {
       await locales.create({ code: 'es', name: 'Spanish (es)' })
     }
@@ -243,8 +251,10 @@ describe('Pages', () => {
       },
     } as never)
     // A reusable block is editorial in the core: it is published through its transitions.
-    const role = await strapi.db.query('admin::role').findOne({ where: { code: SUPER_ADMIN } })
-    const admin = await strapi.service('admin::user').create({
+    const role = (await rowsOf<{ id: number }>('admin::role').findOne({
+      where: { code: SUPER_ADMIN },
+    }))!
+    const admin = await adminUsers().create({
       email: 'pages-reusable@example.test',
       firstname: 'Pages',
       lastname: 'Reusable',
@@ -252,15 +262,15 @@ describe('Pages', () => {
       roles: [role.id],
     })
     for (const to of ['in_review', 'published']) {
-      await strapi
-        .plugin('micelio')
-        .service('transitions')
-        .perform({
-          uid: 'plugin::micelio.reusable-block',
-          documentId: block.documentId,
-          to,
-          actor: { kind: 'user', id: admin.id, roles: [SUPER_ADMIN] },
-        })
+      await pluginService<{ perform(transition: object): Promise<unknown> }>(
+        'micelio',
+        'transitions'
+      ).perform({
+        uid: 'plugin::micelio.reusable-block',
+        documentId: block.documentId,
+        to,
+        actor: { kind: 'user', id: admin.id, roles: [SUPER_ADMIN] },
+      })
     }
     const group = { groupId: 'band-1', tone: 'raised' }
     await pages().create({
@@ -277,7 +287,7 @@ describe('Pages', () => {
     })
 
     for (const key of [FRONTEND_KEY, BUILD_KEY]) {
-      const res = await http()
+      const res: Answer<{ data: Data[] }> = await http()
         .get('/api/pages')
         .query({
           filters: { slug: 'reuses' },
@@ -292,7 +302,7 @@ describe('Pages', () => {
         })
         .set(bearer(key))
       expect(res.status).toBe(200)
-      const page = elementAt(res.body.data as Data[], 0)
+      const page = elementAt(res.body.data, 0)
       expect(page.sections).toEqual([
         expect.objectContaining({
           __component: 'section.hero',
@@ -317,9 +327,12 @@ describe('Pages', () => {
         data: { title: 'Open', slug: 'open', site: await defaultSiteRelation(strapi) },
       })
       for (const key of [FRONTEND_KEY, BUILD_KEY]) {
-        const res = await http().get('/api/pages').query({ populate: '*' }).set(bearer(key))
+        const res: Answer<{ data: Data[] }> = await http()
+          .get('/api/pages')
+          .query({ populate: '*' })
+          .set(bearer(key))
         expect(res.status).toBe(200)
-        expect((res.body.data as Data[]).map((page) => page.slug)).toContain('open')
+        expect(res.body.data.map((page) => page.slug)).toContain('open')
       }
     })
 

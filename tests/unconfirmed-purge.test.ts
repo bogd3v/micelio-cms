@@ -8,6 +8,7 @@ import {
   scheduleUnconfirmedPurge,
 } from '../src/utils/unconfirmed-purge'
 import { elementAt } from './helpers/elements'
+import { pluginService } from './helpers/typed-reads'
 
 const USER_UID = 'plugin::users-permissions.user'
 const SUBSCRIBER_UID = 'api::subscriber.subscriber'
@@ -213,10 +214,13 @@ describe('purgeUnconfirmed', () => {
     const bad = await createUser({ confirmed: false, confirmationToken: 'abc' }, 40)
     const good = await createUser({ confirmed: false, confirmationToken: 'def' }, 40)
     const sub = await createSubscriber(false, 40)
-    const service = strapi.plugin('users-permissions').service('user')
+    const service = pluginService<{ remove(params: { id: number }): Promise<unknown> }>(
+      'users-permissions',
+      'user'
+    )
     const remove = service.remove.bind(service)
-    const spy = jest.spyOn(service, 'remove').mockImplementation(async (params: unknown) => {
-      if ((params as { id: number }).id === bad.id) throw new Error('boom')
+    const spy = jest.spyOn(service, 'remove').mockImplementation(async (params) => {
+      if (params.id === bad.id) throw new Error('boom')
       return remove(params)
     })
 

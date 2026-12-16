@@ -49,7 +49,10 @@ describe('Rebuild hook', () => {
       let raw = ''
       req.on('data', (chunk) => (raw += chunk))
       req.on('end', () => {
-        received.push({ authorization: req.headers.authorization, body: JSON.parse(raw) })
+        received.push({
+          authorization: req.headers.authorization,
+          body: JSON.parse(raw) as Received['body'],
+        })
         res.statusCode = answers.shift() ?? 200
         res.end()
       })

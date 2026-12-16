@@ -4,6 +4,7 @@ import { SITE_UID } from '@micelio/strapi-plugin-core/strapi-server'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { assignPagesToDefaultSite } from '../src/migrations/page-site'
 import { defaultSiteRelation } from '../src/utils/default-site'
+import { locales as i18nLocales, rowsOf, type Answer } from './helpers/typed-reads'
 
 // Pages belong to a site (#373, ADR-0017 section 4): every stored page gets the default site at
 // boot, and the content API answers the frontend as it did before, with `?site=` as the new,
@@ -23,19 +24,20 @@ interface PageRow {
 }
 
 describe('Pages belong to a site', () => {
-  const pages = () => strapi.db.query(PAGE_UID)
+  const pages = () => rowsOf<PageRow>(PAGE_UID)
   const rows = async (): Promise<PageRow[]> =>
-    (await pages().findMany({
+    await pages().findMany({
       orderBy: { id: 'asc' },
       populate: { site: { select: ['slug', 'isDefault'] } },
-    })) as PageRow[]
+    })
   const http = () => request(strapi.server.httpServer)
-  const frontend = (path: string) => http().get(path).set('Authorization', `Bearer ${FRONTEND_KEY}`)
+  const frontend = async <Body = unknown>(path: string): Promise<Answer<Body>> =>
+    await http().get(path).set('Authorization', `Bearer ${FRONTEND_KEY}`)
 
   beforeAll(async () => {
     process.env.FRONTEND_API_TOKEN = FRONTEND_KEY
     await setupStrapi()
-    const locales = strapi.plugin('i18n').service('locales')
+    const locales = i18nLocales()
     if (!(await locales.findByCode('es'))) {
       await locales.create({ code: 'es', name: 'Spanish (es)' })
     }
@@ -105,12 +107,12 @@ describe('Pages belong to a site', () => {
       const other = await strapi.documents(SITE_UID).create({
         data: { name: 'Other', slug: 'other', isDefault: false, modules: {} },
       } as never)
-      const row = (await pages().create({
+      const row = await pages().create({
         data: { documentId: 'other-site-page', title: 'Other', slug: 'other-page', locale: 'en' },
-      })) as { id: number }
-      const site = await strapi.db
-        .query(SITE_UID)
-        .findOne({ where: { documentId: other.documentId } })
+      })
+      const site = (await rowsOf<{ id: number }>(SITE_UID).findOne({
+        where: { documentId: other.documentId },
+      }))!
       await pages().update({ where: { id: row.id }, data: { site: site.id } })
 
       expect(await assignPagesToDefaultSite(strapi)).toBe(0)
@@ -203,16 +205,17 @@ describe('Pages belong to a site', () => {
         data: { name: 'Second', slug: 'second', isDefault: false, modules: {} },
       } as never)
 
-      const res = await frontend(`${query}&site=second`)
+      const res = await frontend<{ data: unknown }>(`${query}&site=second`)
 
       expect(res.status).toBe(200)
       expect(res.body.data).toEqual([])
     })
 
     it('lets a token that may only read pages neither create, update nor delete one', async () => {
-      const { documentId } = (await strapi.db
-        .query(PAGE_UID)
-        .findOne({ where: { slug }, select: ['documentId'] })) as { documentId: string }
+      const { documentId } = (await rowsOf<{ documentId: string }>(PAGE_UID).findOne({
+        where: { slug },
+        select: ['documentId'],
+      }))!
       const write = (req: request.Test) =>
         req.set('Authorization', `Bearer ${FRONTEND_KEY}`).send({ data: { title: 'Nope' } })
 

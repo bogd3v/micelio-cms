@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from '@jest/globals'
 import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { asClient, restoreRateLimitEnv, setRateLimitEnv } from './helpers/rate-limit-env'
+import { apiTokens } from './helpers/typed-reads'
 
 describe('Rate limiting: RATE_LIMIT_TOKEN=0', () => {
   let token: string
@@ -11,11 +12,8 @@ describe('Rate limiting: RATE_LIMIT_TOKEN=0', () => {
   beforeAll(async () => {
     setRateLimitEnv({ RATE_LIMIT_ENABLED: 'true', RATE_LIMIT_API: '3/60', RATE_LIMIT_TOKEN: '0' })
     await setupStrapi()
-    token = (
-      await strapi
-        .service('admin::api-token')
-        .create({ name: 'unlimited', type: 'read-only', lifespan: null })
-    ).accessKey
+    token = (await apiTokens().create({ name: 'unlimited', type: 'read-only', lifespan: null }))
+      .accessKey
   })
 
   afterAll(async () => {

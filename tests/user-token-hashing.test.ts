@@ -7,6 +7,13 @@ import { restoreRateLimitEnv, setRateLimitEnv } from './helpers/rate-limit-env'
 import { handleEmailConfirmation } from '../src/extensions/users-permissions/email-confirmation'
 import { hashUserTokens } from '../src/migrations/hash-user-tokens'
 import { elementAt } from './helpers/elements'
+import {
+  reloadPermissions,
+  rowsOf,
+  users,
+  type Answer,
+  type ErrorBody,
+} from './helpers/typed-reads'
 
 const USER_UID = 'plugin::users-permissions.user'
 const PASSWORD = 'Sup3r-secret'
@@ -32,9 +39,10 @@ describe('Reader tokens are stored as SHA-256', () => {
     return value
   }
   const stored = async (username: string): Promise<Stored> => {
-    const row = await strapi.db
-      .query(USER_UID)
-      .findOne({ select: ['confirmationToken', 'resetPasswordToken'], where: { username } })
+    const row = (await rowsOf<Stored>(USER_UID).findOne({
+      select: ['confirmationToken', 'resetPasswordToken'],
+      where: { username },
+    }))!
     return { confirmationToken: row.confirmationToken, resetPasswordToken: row.resetPasswordToken }
   }
   const signUp = async (username: string): Promise<string> => {
@@ -69,7 +77,7 @@ describe('Reader tokens are stored as SHA-256', () => {
     strapi.plugin('email').service('email').send = async (options: SentEmail) => {
       sent.push(options)
     }
-    await strapi.service('plugin::users-permissions.users-permissions').initialize()
+    await reloadPermissions()
   })
 
   afterAll(async () => {
@@ -122,17 +130,14 @@ describe('Reader tokens are stored as SHA-256', () => {
   describe('reset code', () => {
     const createUser = async (username: string): Promise<void> => {
       const role = await getRole('authenticated')
-      await strapi
-        .plugin('users-permissions')
-        .service('user')
-        .add({
-          username,
-          email: `${username}@example.com`,
-          password: PASSWORD,
-          provider: 'local',
-          confirmed: true,
-          role: role.id,
-        })
+      await users().add({
+        username,
+        email: `${username}@example.com`,
+        password: PASSWORD,
+        provider: 'local',
+        confirmed: true,
+        role: role.id,
+      })
     }
 
     it('stores the SHA-256 of the emailed code, which resets the password once', async () => {
@@ -162,7 +167,7 @@ describe('Reader tokens are stored as SHA-256', () => {
         data: { resetPasswordIssuedAt: new Date(Date.now() - 61 * 60 * 1000).toISOString() },
       })
 
-      const res = await reset(code, 'N3w-secret-one').expect(400)
+      const res: Answer<ErrorBody> = await reset(code, 'N3w-secret-one').expect(400)
       expect(res.body.error.message).toBe('Incorrect code provided')
       expect((await stored('hash-reset-old')).resetPasswordToken).toBeNull()
     })
@@ -223,13 +228,16 @@ describe('Reader tokens are stored as SHA-256', () => {
 
       // The smallest seam: a concurrent write lands right after the migration's read.
       const realQuery = strapi.db.query.bind(strapi.db)
-      const spy = jest.spyOn(strapi.db, 'query').mockImplementation(((uid: string) => {
-        const query = realQuery(uid as never)
+      const spy = jest.spyOn(strapi.db, 'query').mockImplementation((uid: string) => {
+        const query = realQuery(uid)
         return new Proxy(query, {
           get: (target, prop, receiver) => {
-            if (prop !== 'findMany') return Reflect.get(target, prop, receiver)
+            if (prop !== 'findMany') {
+              const value: unknown = Reflect.get(target, prop, receiver)
+              return value
+            }
             return async (params: never) => {
-              const rows = await target.findMany(params)
+              const rows: unknown[] = await target.findMany(params)
               await target.update({
                 where: { confirmationToken: old },
                 data: { confirmationToken: fresh },
@@ -238,7 +246,7 @@ describe('Reader tokens are stored as SHA-256', () => {
             }
           },
         })
-      }) as never)
+      })
       try {
         await hashUserTokens(strapi)
       } finally {

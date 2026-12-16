@@ -3,6 +3,7 @@ import request from 'supertest'
 import { SITE_UID } from '@micelio/strapi-plugin-core/strapi-server'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import type { ApiSiteSetting } from './helpers/api-types'
+import { locales as i18nLocales, type Answer } from './helpers/typed-reads'
 
 // Site settings gained `tagline` and `addressLocality` (localized) and
 // `timezone` (shared, checked against the runtime's IANA data) (#93).
@@ -20,7 +21,10 @@ describe('Site content fields', () => {
     }
 
   async function read(locale: string): Promise<ApiSiteSetting> {
-    const res = await http().get('/api/site-setting').query({ locale }).set(auth)
+    const res: Answer<{ data: ApiSiteSetting }> = await http()
+      .get('/api/site-setting')
+      .query({ locale })
+      .set(auth)
     expect(res.status).toBe(200)
     return res.body.data
   }
@@ -33,7 +37,7 @@ describe('Site content fields', () => {
   beforeAll(async () => {
     process.env.FRONTEND_API_TOKEN = FRONTEND_KEY
     await setupStrapi()
-    const locales = strapi.plugin('i18n').service('locales')
+    const locales = i18nLocales()
     if (!(await locales.findByCode('es'))) {
       await locales.create({ code: 'es', name: 'Spanish (es)' })
     }

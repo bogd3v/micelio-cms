@@ -5,6 +5,7 @@ import { setPublicPermissions } from './helpers/permissions'
 import { createBogdevCategories } from './helpers/bogdev-categories'
 import type { ApiDocument } from './helpers/api-types'
 import { elementAt, present } from './helpers/elements'
+import { adminContentTypes, locales as i18nLocales, type Answer } from './helpers/typed-reads'
 
 const ARTICLE_UID = 'api::article.article'
 const CATEGORY_UID = 'plugin::micelio.category'
@@ -12,8 +13,8 @@ const CATEGORY_UID = 'plugin::micelio.category'
 type PathEntry = ApiDocument & { pathOrder: number | null }
 
 describe('Reading path (article.pathOrder)', () => {
-  const readingPath = (slug: string) =>
-    request(strapi.server.httpServer)
+  const readingPath = async (slug: string): Promise<Answer<{ data: PathEntry[] }>> =>
+    await request(strapi.server.httpServer)
       .get('/api/articles')
       .query({
         filters: { category: { slug: { $eq: slug } }, pathOrder: { $notNull: true } },
@@ -60,21 +61,21 @@ describe('Reading path (article.pathOrder)', () => {
   it('returns the published articles of the category on the path, in pathOrder', async () => {
     const res = await readingPath('privacidad')
 
-    expect((res.body.data as PathEntry[]).map((entry) => entry.title)).toEqual([
+    expect(res.body.data.map((entry) => entry.title)).toEqual([
       'First step',
       'Second step',
       'Third step',
     ])
-    expect((res.body.data as PathEntry[]).map((entry) => entry.pathOrder)).toEqual([1, 2, 3])
+    expect(res.body.data.map((entry) => entry.pathOrder)).toEqual([1, 2, 3])
   })
 
   it('leaves articles without pathOrder out of the path', async () => {
-    const res = await request(strapi.server.httpServer)
+    const res: Answer<{ data: PathEntry[] }> = await request(strapi.server.httpServer)
       .get('/api/articles')
       .query({ filters: { category: { slug: { $eq: 'privacidad' } } } })
       .expect(200)
 
-    const offPath = (res.body.data as PathEntry[]).find((entry) => entry.title === 'Off the path')
+    const offPath = res.body.data.find((entry) => entry.title === 'Off the path')
     expect(offPath?.pathOrder).toBeNull()
     expect((await readingPath('privacidad')).body.data).not.toContainEqual(
       expect.objectContaining({ title: 'Off the path' })
@@ -83,11 +84,11 @@ describe('Reading path (article.pathOrder)', () => {
 
   it('keeps each category on its own path', async () => {
     const res = await readingPath('ia')
-    expect((res.body.data as PathEntry[]).map((entry) => entry.title)).toEqual(['Other category'])
+    expect(res.body.data.map((entry) => entry.title)).toEqual(['Other category'])
   })
 
   it('shares pathOrder across locales', async () => {
-    const locales = strapi.plugin('i18n').service('locales')
+    const locales = i18nLocales()
     if (!(await locales.findByCode('es'))) {
       await locales.create({ code: 'es', name: 'Spanish (es)' })
     }
@@ -106,10 +107,9 @@ describe('Reading path (article.pathOrder)', () => {
   })
 
   it('describes the field in the admin', async () => {
-    const { metadatas } = await strapi
-      .plugin('content-manager')
-      .service('content-types')
-      .findConfiguration({ uid: ARTICLE_UID })
+    const { metadatas } = await adminContentTypes().findConfiguration<'pathOrder'>({
+      uid: ARTICLE_UID,
+    })
 
     expect(metadatas.pathOrder.edit.description).toMatch(/ruta de lectura/)
   })

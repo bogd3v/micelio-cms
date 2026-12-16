@@ -5,6 +5,7 @@ import { setPublicPermissions } from './helpers/permissions'
 import { ARTICLE_POPULATE, FEED_POPULATE, POST_CARD_POPULATE } from './helpers/frontend-queries'
 import type { Modules } from '@strapi/strapi'
 import { elementAt } from './helpers/elements'
+import { adminComponents, adminContentTypes, type Answer } from './helpers/typed-reads'
 
 // `translationCredits` of an article (ADR-0025 of micelio): who translated each
 // locale, as fediverse actor URLs. Strapi applies `required`, `regex` and `max` when a
@@ -51,11 +52,11 @@ describe('Translation credits (article.translationCredits)', () => {
   const publishEs = (documentId: string) => documents().publish({ documentId, locale: 'es' })
 
   async function publicCredits(slug: string, locale: string): Promise<string[]> {
-    const res = await http()
+    const res: Answer<{ data: ApiArticle[] }> = await http()
       .get('/api/articles')
       .query({ filters: { slug: { $eq: slug } }, locale, populate: { translationCredits: true } })
       .expect(200)
-    const article = elementAt(res.body.data as ApiArticle[], 0)
+    const article = elementAt(res.body.data, 0)
     return (article.translationCredits ?? []).map((credit) => credit.actorUrl)
   }
 
@@ -129,10 +130,7 @@ describe('Translation credits (article.translationCredits)', () => {
   it('gives the admin form the 255-character limit of actorUrl', () => {
     // The server refuses a longer string even without `maxLength` (Strapi caps a `string`
     // at 255); the admin form limits the field only when the schema declares it.
-    const { attributes } = strapi
-      .plugin('content-manager')
-      .service('components')
-      .findComponent('shared.translation-credit')
+    const { attributes } = adminComponents().findComponent('shared.translation-credit')
     expect(attributes.actorUrl).toMatchObject({ type: 'string', maxLength: 255 })
   })
 
@@ -173,11 +171,11 @@ describe('Translation credits (article.translationCredits)', () => {
     })
     await expect(publishEs(draft.documentId)).resolves.toBeTruthy()
 
-    const res = await http()
+    const res: Answer<{ data: ApiArticle[] }> = await http()
       .get('/api/articles')
       .query({ filters: { slug: { $eq: 'no-credits' } }, locale: 'en' })
       .expect(200)
-    const article = elementAt(res.body.data as ApiArticle[], 0)
+    const article = elementAt(res.body.data, 0)
     expect(article.title).toBe('No credits')
     expect(article).not.toHaveProperty('translationCredits')
     expect(await publicCredits('sin-creditos', 'es')).toEqual([])
@@ -234,10 +232,9 @@ describe('Translation credits (article.translationCredits)', () => {
   })
 
   it('describes the field in the admin', async () => {
-    const { metadatas } = await strapi
-      .plugin('content-manager')
-      .service('content-types')
-      .findConfiguration({ uid: ARTICLE_UID })
+    const { metadatas } = await adminContentTypes().findConfiguration<'translationCredits'>({
+      uid: ARTICLE_UID,
+    })
 
     const { description } = metadatas.translationCredits.edit
     expect(description).toMatch(/actor ActivityPub/)

@@ -16,7 +16,7 @@ describe('FLAG_NPS=true turns the admin survey on', () => {
   })
 
   it('exposes nps in the admin flags', () => {
-    const flags = strapi.config.get('admin.flags') as { nps: boolean }
+    const flags = strapi.config.get<{ nps: boolean }>('admin.flags')
     expect(flags.nps).toBe(true)
   })
 })

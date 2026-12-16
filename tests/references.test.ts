@@ -7,6 +7,13 @@ import { markdownToPlainText } from '../src/api/article/utils/plain-text'
 import type { Modules } from '@strapi/strapi'
 import type { ApiDocument } from './helpers/api-types'
 import { elementAt } from './helpers/elements'
+import {
+  adminComponents,
+  adminContentTypes,
+  locales as i18nLocales,
+  rowsOf,
+  type Answer,
+} from './helpers/typed-reads'
 
 const ARTICLE_UID = 'api::article.article'
 
@@ -66,7 +73,7 @@ describe('Article references', () => {
   beforeAll(async () => {
     await setupStrapi()
     await setPublicPermissions('article', ['find', 'findOne'])
-    const locales = strapi.plugin('i18n').service('locales')
+    const locales = i18nLocales()
     if (!(await locales.findByCode('es'))) {
       await locales.create({ code: 'es', name: 'Spanish (es)' })
     }
@@ -96,15 +103,13 @@ describe('Article references', () => {
     })
     await strapi.documents(ARTICLE_UID).publish({ documentId: draft.documentId })
 
-    const res = await request(strapi.server.httpServer)
-      .get('/api/articles')
-      .query({ filters: { slug: { $eq: 'with-sources' } }, populate: 'references' })
-      .expect(200)
+    const res: Answer<{ data: (ApiDocument & { references: { key: string; doi?: string }[] })[] }> =
+      await request(strapi.server.httpServer)
+        .get('/api/articles')
+        .query({ filters: { slug: { $eq: 'with-sources' } }, populate: 'references' })
+        .expect(200)
 
-    const article = elementAt(
-      res.body.data as (ApiDocument & { references: { key: string; doi?: string }[] })[],
-      0
-    )
+    const article = elementAt(res.body.data, 0)
     expect(article.references.map((entry) => entry.key)).toEqual([
       'lewis-2020',
       'karpukhin-2020',
@@ -172,14 +177,12 @@ describe('Article references', () => {
     })
     await strapi.documents(ARTICLE_UID).publish({ documentId: draft.documentId })
 
-    const res = await request(strapi.server.httpServer)
-      .get('/api/articles')
-      .query({ filters: { slug: { $eq: 'language-of-sources' } }, populate: 'references' })
-      .expect(200)
-    const article = elementAt(
-      res.body.data as (ApiDocument & { references: { language?: string }[] })[],
-      0
-    )
+    const res: Answer<{ data: (ApiDocument & { references: { language?: string }[] })[] }> =
+      await request(strapi.server.httpServer)
+        .get('/api/articles')
+        .query({ filters: { slug: { $eq: 'language-of-sources' } }, populate: 'references' })
+        .expect(200)
+    const article = elementAt(res.body.data, 0)
     expect(article.references).toMatchObject([
       { key: 'en-source', language: 'en' },
       { key: 'pt-source', language: 'pt-BR' },
@@ -201,14 +204,12 @@ describe('Article references', () => {
     expect(found?.references?.[0]).toHaveProperty('language', null)
 
     await strapi.documents(ARTICLE_UID).publish({ documentId: draft.documentId })
-    const res = await request(strapi.server.httpServer)
-      .get('/api/articles')
-      .query({ filters: { slug: { $eq: 'no-language' } }, populate: 'references' })
-      .expect(200)
-    const article = elementAt(
-      res.body.data as (ApiDocument & { references: { language?: string }[] })[],
-      0
-    )
+    const res: Answer<{ data: (ApiDocument & { references: { language?: string }[] })[] }> =
+      await request(strapi.server.httpServer)
+        .get('/api/articles')
+        .query({ filters: { slug: { $eq: 'no-language' } }, populate: 'references' })
+        .expect(200)
+    const article = elementAt(res.body.data, 0)
     expect(article.references).toMatchObject([{ key: 'plain', language: null }])
   })
 
@@ -264,10 +265,10 @@ describe('Article references', () => {
       blocks: [richText('Alucinaciones [@ji-2023].')],
       references: [reference('ji-2023')],
     })
-    const row = await strapi.db.query(ARTICLE_UID).findOne({
+    const row = await rowsOf<{ plainText: string }>(ARTICLE_UID).findOne({
       where: { documentId: draft.documentId, publishedAt: null },
     })
-    expect(row.plainText).toBe('Alucinaciones.')
+    expect(row!.plainText).toBe('Alucinaciones.')
   })
 
   it('keeps articles without references working', async () => {
@@ -280,17 +281,16 @@ describe('Article references', () => {
   })
 
   it('describes the field in the admin', async () => {
-    const { metadatas } = await strapi
-      .plugin('content-manager')
-      .service('content-types')
-      .findConfiguration({ uid: ARTICLE_UID })
+    const { metadatas } = await adminContentTypes().findConfiguration<'references'>({
+      uid: ARTICLE_UID,
+    })
 
     expect(metadatas.references.edit.description).toMatch(/\[@clave\]/)
   })
 
   it('describes the language field in the admin', async () => {
-    const components = strapi.plugin('content-manager').service('components')
-    const { metadatas } = await components.findConfiguration(
+    const components = adminComponents()
+    const { metadatas } = await components.findConfiguration<'language'>(
       components.findComponent('shared.reference')
     )
 

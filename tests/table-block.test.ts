@@ -6,6 +6,7 @@ import { defaultSiteRelation } from '../src/utils/default-site'
 import { fillBlockIds } from '../src/migrations/block-ids'
 import type { ApiDocument } from './helpers/api-types'
 import { elementAt } from './helpers/elements'
+import type { Answer } from './helpers/typed-reads'
 
 // `shared.table` (#449, first pull request): a table of data with a caption, header cells and a
 // header column, allowed in `article.blocks` and in `page.sections`. Its columns
@@ -42,11 +43,13 @@ describe('shared.table block', () => {
     }
 
   async function publishedBlocks(slug: string): Promise<Data[]> {
-    const res = await request(strapi.server.httpServer)
+    const res: Answer<{ data: (ApiDocument & { blocks: Data[] })[] }> = await request(
+      strapi.server.httpServer
+    )
       .get('/api/articles')
       .query({ filters: { slug: { $eq: slug } }, populate: { blocks: { populate: '*' } } })
       .expect(200)
-    const article = elementAt(res.body.data as (ApiDocument & { blocks: Data[] })[], 0)
+    const article = elementAt(res.body.data, 0)
     return article.blocks
   }
 

@@ -5,6 +5,7 @@ import { setupStrapi, cleanupStrapi } from './strapi'
 import { asClient, restoreRateLimitEnv, setRateLimitEnv } from './helpers/rate-limit-env'
 import { createForwarder } from '../src/utils/rate-limit/forwarder'
 import { elementAt } from './helpers/elements'
+import type { Answer } from './helpers/typed-reads'
 
 const SECRET = 'forwarder-secret-0123456789-abcdefghij'
 const COMMENT_PATH = '/api/comments/api::article.article:rate-limit-target'
@@ -36,7 +37,10 @@ describe('Rate limiting: frontend forwarder', () => {
 
     // Runs after every Strapi middleware: shows what a route would see.
     strapi.server.use(async (ctx, next) => {
-      if (ctx.path !== '/probe-headers') return next()
+      if (ctx.path !== '/probe-headers') {
+        await next()
+        return
+      }
       ctx.body = { headers: ctx.req.headers }
     })
   })
@@ -47,7 +51,7 @@ describe('Rate limiting: frontend forwarder', () => {
   })
 
   it('hides the forwarder headers from everything downstream', async () => {
-    const res = await http()
+    const res: Answer<{ headers: Record<string, string | undefined> }> = await http()
       .get('/probe-headers')
       .set({ ...asClient('203.0.113.89'), ...forwarded('192.0.2.50') })
     expect(res.status).toBe(200)

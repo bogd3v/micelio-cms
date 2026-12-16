@@ -3,6 +3,7 @@ import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { getRole } from './helpers/permissions'
 import { asClient, restoreRateLimitEnv, setRateLimitEnv } from './helpers/rate-limit-env'
+import { jwt, users, type Answer } from './helpers/typed-reads'
 
 const PASSWORD = 'Sup3r-secret'
 const COMMENT_PATH = '/api/comments/api::article.article:rate-limit-target'
@@ -45,7 +46,7 @@ describe('Rate limiting (application level)', () => {
     }
 
     const role = await getRole('authenticated')
-    const user = await strapi.plugin('users-permissions').service('user').add({
+    const user = await users().add({
       username: 'reader',
       email: 'reader@example.com',
       password: PASSWORD,
@@ -53,7 +54,7 @@ describe('Rate limiting (application level)', () => {
       confirmed: true,
       role: role.id,
     })
-    userJwt = strapi.plugin('users-permissions').service('jwt').issue({ id: user.id })
+    userJwt = jwt().issue({ id: user.id })
   })
 
   afterAll(async () => {
@@ -244,17 +245,14 @@ describe('Rate limiting (application level)', () => {
           .set(asClient(`203.0.113.${110 + i}`))
           .send({ email: 'pending@example.com' })
 
-      await strapi
-        .plugin('users-permissions')
-        .service('user')
-        .add({
-          username: 'pending',
-          email: 'pending@example.com',
-          password: PASSWORD,
-          provider: 'local',
-          confirmed: false,
-          role: (await getRole('authenticated')).id,
-        })
+      await users().add({
+        username: 'pending',
+        email: 'pending@example.com',
+        password: PASSWORD,
+        provider: 'local',
+        confirmed: false,
+        role: (await getRole('authenticated')).id,
+      })
       expect((await confirm(0)).status).toBe(200)
       expect((await confirm(1)).status).toBe(200)
       const sentBefore = sent.length
@@ -266,17 +264,14 @@ describe('Rate limiting (application level)', () => {
 
     it('does not mix up addresses: another email still sends', async () => {
       sent.length = 0
-      await strapi
-        .plugin('users-permissions')
-        .service('user')
-        .add({
-          username: 'someone-else',
-          email: 'someone-else@example.com',
-          password: PASSWORD,
-          provider: 'local',
-          confirmed: true,
-          role: (await getRole('authenticated')).id,
-        })
+      await users().add({
+        username: 'someone-else',
+        email: 'someone-else@example.com',
+        password: PASSWORD,
+        provider: 'local',
+        confirmed: true,
+        role: (await getRole('authenticated')).id,
+      })
       const res = await http()
         .post('/api/auth/forgot-password')
         .set(asClient('203.0.113.120'))
@@ -306,7 +301,7 @@ describe('Rate limiting (application level)', () => {
 
       expect((await register(0)).status).toBe(200)
       expect((await register(1)).status).toBeGreaterThanOrEqual(400)
-      const blocked = await register(2)
+      const blocked: Answer<{ error: { name: string } }> = await register(2)
       expect(blocked.status).toBe(429)
       expect(blocked.body.error.name).toBe('RateLimitError')
     })

@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { cleanupStrapi, setupStrapi } from './strapi'
+import { adminUsers, rowsOf, type AdminLogin, type Answer } from './helpers/typed-reads'
 
 // What the admin reads of the builder's last run (#405): GET /theme-picker/last-rebuild, for the
 // Super Admin only, from the file scripts/builder-last-run.sh wrote. Nothing waits on the builder.
@@ -27,6 +28,11 @@ const REASON =
 const FAILED =
   'micelio-builder: the generation failed; /out keeps the site it held before. The reason is the first error above.'
 
+/** The body of the route, with the fields the suite reads. */
+interface LastRebuild {
+  data: { lastRebuild: { status: string; reasons: unknown[] } }
+}
+
 describe('GET /theme-picker/last-rebuild', () => {
   const http = () => request(strapi.server.httpServer)
   const as = (token: string) => ({ Authorization: `Bearer ${token}` })
@@ -39,9 +45,9 @@ describe('GET /theme-picker/last-rebuild', () => {
 
   async function signInAs(code: string): Promise<string> {
     counter += 1
-    const role = await strapi.db.query('admin::role').findOne({ where: { code } })
+    const role = (await rowsOf<{ id: number }>('admin::role').findOne({ where: { code } }))!
     const email = `rebuild-${counter}@example.test`
-    await strapi.service('admin::user').create({
+    await adminUsers().create({
       email,
       password: PASSWORD,
       firstname: 'Rebuild',
@@ -49,7 +55,10 @@ describe('GET /theme-picker/last-rebuild', () => {
       isActive: true,
       roles: [role.id],
     })
-    const res = await http().post('/admin/login').send({ email, password: PASSWORD }).expect(200)
+    const res: Answer<AdminLogin> = await http()
+      .post('/admin/login')
+      .send({ email, password: PASSWORD })
+      .expect(200)
     return res.body.data.token ?? res.body.data.accessToken
   }
   /** Runs the real wrapper around a fake builder; resolves with its exit code. */
@@ -87,7 +96,7 @@ describe('GET /theme-picker/last-rebuild', () => {
 
   it('says the builder has not run before there is a file', async () => {
     const token = await signInAs('strapi-super-admin')
-    const res = await http().get(ROUTE).set(as(token))
+    const res: Answer<LastRebuild> = await http().get(ROUTE).set(as(token))
     expect(res.status).toBe(200)
     expect(res.body.data).toEqual({ configured: true, lastRebuild: null, unreadable: false })
   })
@@ -95,14 +104,14 @@ describe('GET /theme-picker/last-rebuild', () => {
   it('says nothing is recorded when REBUILD_STATUS_FILE is not set', async () => {
     delete process.env.REBUILD_STATUS_FILE
     const token = await signInAs('strapi-super-admin')
-    const res = await http().get(ROUTE).set(as(token))
+    const res: Answer<LastRebuild> = await http().get(ROUTE).set(as(token))
     expect(res.body.data).toEqual({ configured: false, lastRebuild: null, unreadable: false })
   })
 
   it('shows why a rebuild failed and that the previous site is kept', async () => {
     expect(await runBuilder(refuses([`ERROR ${REASON}`, FAILED]))).toBe(1)
     const token = await signInAs('strapi-super-admin')
-    const res = await http().get(ROUTE).set(as(token))
+    const res: Answer<LastRebuild> = await http().get(ROUTE).set(as(token))
     expect(res.status).toBe(200)
     expect(res.body.data).toEqual({
       configured: true,
@@ -121,7 +130,7 @@ describe('GET /theme-picker/last-rebuild', () => {
     await mkdir(empty)
     expect(await runBuilder(refuses([REASON, FAILED]), { OUT_DIR: empty })).toBe(1)
     const token = await signInAs('strapi-super-admin')
-    const res = await http().get(ROUTE).set(as(token))
+    const res: Answer<LastRebuild> = await http().get(ROUTE).set(as(token))
     expect(res.body.data.lastRebuild).toMatchObject({
       status: 'failed',
       reasons: [REFUSED],
@@ -132,7 +141,7 @@ describe('GET /theme-picker/last-rebuild', () => {
   it('says the record cannot be read, not that the builder has not run', async () => {
     await writeFile(status, 'not a status file\n')
     const token = await signInAs('strapi-super-admin')
-    const res = await http().get(ROUTE).set(as(token))
+    const res: Answer<LastRebuild> = await http().get(ROUTE).set(as(token))
     expect(res.status).toBe(200)
     expect(res.body.data).toEqual({ configured: true, lastRebuild: null, unreadable: true })
   })
@@ -140,9 +149,10 @@ describe('GET /theme-picker/last-rebuild', () => {
   it('clears the failure when a later rebuild succeeds', async () => {
     await runBuilder(refuses([REASON, FAILED]))
     const token = await signInAs('strapi-super-admin')
-    expect((await http().get(ROUTE).set(as(token))).body.data.lastRebuild.status).toBe('failed')
+    const failed: Answer<LastRebuild> = await http().get(ROUTE).set(as(token))
+    expect(failed.body.data.lastRebuild.status).toBe('failed')
     expect(await runBuilder('echo ok')).toBe(0)
-    const res = await http().get(ROUTE).set(as(token))
+    const res: Answer<LastRebuild> = await http().get(ROUTE).set(as(token))
     expect(res.body.data.lastRebuild).toMatchObject({
       status: 'succeeded',
       reasons: [],
@@ -169,7 +179,7 @@ describe('GET /theme-picker/last-rebuild', () => {
     // The file as another wrapper could have left it, to try the reader on its own: it shows
     // codes it parsed, not the builder's text
     const token = await signInAs('strapi-super-admin')
-    const wrapped = await http().get(ROUTE).set(as(token))
+    const wrapped: Answer<LastRebuild> = await http().get(ROUTE).set(as(token))
     expect(JSON.stringify(wrapped.body)).not.toContain(SECRET)
     expect(JSON.stringify(wrapped.body)).not.toContain('/app/')
     expect(JSON.stringify(wrapped.body)).not.toContain('/out')
@@ -189,7 +199,7 @@ describe('GET /theme-picker/last-rebuild', () => {
         '',
       ].join('\n')
     )
-    const raw = await http().get(ROUTE).set(as(token))
+    const raw: Answer<LastRebuild> = await http().get(ROUTE).set(as(token))
     expect(raw.body.data.lastRebuild.reasons).toEqual([UNKNOWN])
     expect(JSON.stringify(raw.body)).not.toContain(SECRET)
     expect(JSON.stringify(raw.body)).not.toContain('hunter2')
@@ -207,7 +217,7 @@ describe('GET /theme-picker/last-rebuild', () => {
     })
     try {
       const token = await signInAs('strapi-super-admin')
-      const res = await http().get(ROUTE).set(as(token))
+      const res: Answer<LastRebuild> = await http().get(ROUTE).set(as(token))
       expect(res.status).toBe(200)
       expect(res.body.data.lastRebuild.status).toBe('failed')
     } finally {
@@ -221,7 +231,7 @@ describe('GET /theme-picker/last-rebuild', () => {
   it.each(['strapi-editor', 'strapi-author'])('refuses %s', async (code) => {
     await runBuilder(refuses([REASON, FAILED]))
     const token = await signInAs(code)
-    const res = await http().get(ROUTE).set(as(token))
+    const res: Answer<LastRebuild> = await http().get(ROUTE).set(as(token))
     expect(res.status).toBe(403)
     expect(JSON.stringify(res.body)).not.toContain('does-not-exist')
   })

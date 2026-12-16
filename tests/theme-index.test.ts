@@ -42,11 +42,11 @@ describe('Theme index', () => {
     it('rejects text that is not version 1 of the index, or has an entry that is not valid', () => {
       expect(() => parseThemeIndex('not json')).toThrow()
       expect(() => parseThemeIndex(JSON.stringify({ version: 2, themes: {} }))).toThrow(/version 1/)
-      const bad = structuredClone(FIXTURE_INDEX) as typeof FIXTURE_INDEX
+      const bad = structuredClone<typeof FIXTURE_INDEX>(FIXTURE_INDEX)
       ;(bad.themes.alpha.versions as Record<string, unknown>)['^1.0.0'] =
         bad.themes.alpha.versions['1.0.0']
       expect(() => parseThemeIndex(JSON.stringify(bad))).toThrow(/version of alpha/)
-      const unknownTier = structuredClone(FIXTURE_INDEX) as typeof FIXTURE_INDEX
+      const unknownTier = structuredClone<typeof FIXTURE_INDEX>(FIXTURE_INDEX)
       unknownTier.themes.alpha.versions['1.0.0'].tier = 'gold'
       expect(() => parseThemeIndex(JSON.stringify(unknownTier))).toThrow(/tier/)
     })
@@ -61,7 +61,7 @@ describe('Theme index', () => {
       registry = await startFakeRegistry()
       const tampered = async (...args: Parameters<typeof fetch>): Promise<Response> => {
         const response = await fetch(...args)
-        return String(args[0]).includes('/blobs/')
+        return new Request(args[0]).url.includes('/blobs/')
           ? new Response('{"version":1,"themes":{}}')
           : response
       }

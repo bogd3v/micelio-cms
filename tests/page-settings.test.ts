@@ -2,6 +2,14 @@ import { describe, it, expect, beforeAll, afterAll } from '@jest/globals'
 import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { defaultSiteRelation } from '../src/utils/default-site'
+import {
+  adminUsers,
+  locales as i18nLocales,
+  rowsOf,
+  type AdminLogin,
+  type Answer,
+} from './helpers/typed-reads'
+import { elementAt } from './helpers/elements'
 
 // The builder's page settings on `api::page.page` (#414): `withPageSettings` of
 // `@micelio/strapi-plugin-core` adds `pageType`, `visibility` and the template record to the page,
@@ -23,7 +31,8 @@ interface PageRow {
 
 describe('Page settings (#414)', () => {
   const http = () => request(strapi.server.httpServer)
-  const frontend = (path: string) => http().get(path).set('Authorization', `Bearer ${FRONTEND_KEY}`)
+  const frontend = async <Body = { data: Data[] }>(path: string): Promise<Answer<Body>> =>
+    await http().get(path).set('Authorization', `Bearer ${FRONTEND_KEY}`)
   const pages = () =>
     strapi.documents(PAGE_UID) as unknown as {
       create(params: Data): Promise<Data & { documentId: string }>
@@ -39,16 +48,16 @@ describe('Page settings (#414)', () => {
     )
     expect(res.status).toBe(200)
     expect(res.body.data).toHaveLength(1)
-    return res.body.data[0] as Data
+    return elementAt(res.body.data, 0)
   }
 
   /** Signs in a new Super Admin and returns its token, for the Content Manager's routes. */
   async function signIn(): Promise<string> {
-    const role = await strapi.db
-      .query('admin::role')
-      .findOne({ where: { code: 'strapi-super-admin' } })
+    const role = (await rowsOf<{ id: number }>('admin::role').findOne({
+      where: { code: 'strapi-super-admin' },
+    }))!
     const email = `page-settings-${++counter}@example.test`
-    await strapi.service('admin::user').create({
+    await adminUsers().create({
       email,
       password: PASSWORD,
       firstname: 'Page',
@@ -56,14 +65,17 @@ describe('Page settings (#414)', () => {
       isActive: true,
       roles: [role.id],
     })
-    const res = await http().post('/admin/login').send({ email, password: PASSWORD }).expect(200)
+    const res: Answer<AdminLogin> = await http()
+      .post('/admin/login')
+      .send({ email, password: PASSWORD })
+      .expect(200)
     return res.body.data.token ?? res.body.data.accessToken
   }
 
   beforeAll(async () => {
     process.env.FRONTEND_API_TOKEN = FRONTEND_KEY
     await setupStrapi()
-    const locales = strapi.plugin('i18n').service('locales')
+    const locales = i18nLocales()
     if (!(await locales.findByCode('es'))) {
       await locales.create({ code: 'es', name: 'Spanish (es)' })
     }
@@ -129,10 +141,11 @@ describe('Page settings (#414)', () => {
   })
 
   it('a page created before withPageSettings reads as standard and visible', async () => {
-    const rows = () => strapi.db.query(PAGE_UID)
-    const site = await strapi.db
-      .query('plugin::micelio.site')
-      .findOne({ where: { isDefault: true }, select: ['id'] })
+    const rows = () => rowsOf<PageRow>(PAGE_UID)
+    const site = (await rowsOf<{ id: number }>('plugin::micelio.site').findOne({
+      where: { isDefault: true },
+      select: ['id'],
+    }))!
     const stamp = new Date('2026-01-02T03:04:05.000Z')
     // A page as `0.8` stored it, below the Document Service: the columns of the page settings did
     // not exist, so the upgrade adds them empty (no boot migration fills them).
@@ -155,10 +168,10 @@ describe('Page settings (#414)', () => {
     await cleanupStrapi({ keepDatabase: true })
     await setupStrapi({ keepDatabase: true })
 
-    const stored = (await rows().findMany({
+    const stored = await rows().findMany({
       where: { documentId: 'before-page-settings' },
       populate: { visibility: true },
-    })) as PageRow[]
+    })
     expect(stored.map((row) => [row.pageType, row.visibility])).toEqual([
       [null, null],
       [null, null],
@@ -176,7 +189,7 @@ describe('Page settings (#414)', () => {
     // The first save of the page in the Content Manager keeps it so: it is not refused, and it
     // writes no page type or visibility the editor did not choose.
     const token = await signIn()
-    const res = await http()
+    const res: Answer<{ data: Data }> = await http()
       .put(`/content-manager/collection-types/${PAGE_UID}/before-page-settings?locale=en`)
       .set('Authorization', `Bearer ${token}`)
       .send({ title: 'Before, saved' })
@@ -199,21 +212,24 @@ describe('Page settings (#414)', () => {
         site: await defaultSiteRelation(strapi),
       },
     })
-    const stored = (await strapi.db
-      .query(PAGE_UID)
-      .findOne({ where: { slug, publishedAt: { $notNull: true } } })) as Data
+    const stored = await rowsOf<Data>(PAGE_UID).findOne({
+      where: { slug, publishedAt: { $notNull: true } },
+    })
     expect(stored).toMatchObject({
       templateSamples: ['Sample headline'],
       templateFixed: [{ block: 'hero', nth: 1 }],
     })
 
-    const bodies = [
-      (await frontend(`/api/pages?filters[slug][$eq]=${slug}&populate=*`)).body,
+    const populated = (await frontend(`/api/pages?filters[slug][$eq]=${slug}&populate=*`)).body
+    const bodies: unknown[] = [
+      populated,
       (await frontend(`/api/pages?filters[slug][$eq]=${slug}`)).body,
     ]
     // Asked by name, they are refused, as any private field is.
     for (const field of ['templateSamples', 'templateFixed']) {
-      const named = await frontend(`/api/pages?filters[slug][$eq]=${slug}&fields[0]=${field}`)
+      const named = await frontend<{ data: unknown }>(
+        `/api/pages?filters[slug][$eq]=${slug}&fields[0]=${field}`
+      )
       expect(named.status).toBe(400)
       expect(named.body.data).toBeNull()
       bodies.push(named.body.data)
@@ -224,7 +240,7 @@ describe('Page settings (#414)', () => {
       expect(text).not.toContain('templateFixed')
       expect(text).not.toContain('Sample headline')
     }
-    expect(bodies[0].data[0]).toMatchObject({
+    expect(populated.data[0]).toMatchObject({
       templateId: 'template-document-id',
       templateVersion: 2,
     })
@@ -260,7 +276,7 @@ describe('Page settings (#414)', () => {
       })
     ).rejects.toMatchObject(refused)
     const token = await signIn()
-    const res = await http()
+    const res: Answer<{ error: Data }> = await http()
       .put(`/content-manager/collection-types/${PAGE_UID}/${documentId}?locale=en`)
       .set('Authorization', `Bearer ${token}`)
       .send({ seo: { structuredData: { '@type': 'WebPage' } } })
