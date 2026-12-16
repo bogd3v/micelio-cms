@@ -85,7 +85,7 @@ V15.3.1 is met with an accepted risk: the surplus fields below remain, and nothi
 | Route | Method and path | Auth | Required | Surplus | Read by | Note |
 | --- | --- | --- | --- | --- | --- | --- |
 | `articles.list` | `GET /api/articles` | public role with `find`, or an API token with `find` | 60 | 4 | server/api/posts/index.get.ts, server/utils/pageSections.ts | The query is the post card populate of `POST_CARD_POPULATE`; an unpopulated call returns the scalar fields only. `readTime` and `snippet` are added by the frontend, not by the CMS. |
-| `articles.detail` | `GET /api/articles?filters[slug]=:slug` | public role with `find`, an API token with `find`, or an editor JWT for drafts | 204 | 26 | server/api/posts/[slug].get.ts, server/api/drafts/[documentId].get.ts | The query is `ARTICLE_POPULATE`. An editor reads a draft the same way (`status=draft`, `GET /api/articles/:documentId`, a single object under `data`). `plainText` and `author.email` are private attributes and never appear. |
+| `articles.detail` | `GET /api/articles?filters[slug]=:slug` | public role with `find`, an API token with `find`, or an editor JWT for drafts | 204 | 30 | server/api/posts/[slug].get.ts, server/api/drafts/[documentId].get.ts | The query is `ARTICLE_POPULATE`. An editor reads a draft the same way (`status=draft`, `GET /api/articles/:documentId`, a single object under `data`). `plainText` and `author.email` are private attributes and never appear. |
 | `articles.feed` | `GET /api/articles?populate[cover][fields][0]=url&populate[category][fields][0]=name` | public role with `find`, or an API token with `find` | 10 | 20 | server/utils/feed.ts | The query is `FEED_POPULATE`: the cover returns `url` and the category `name`, and the feed no longer asks for the author. It reads `title`, `description`, `slug`, `publishedAt`, `locale`, `cover.url` and `category.name`. |
 | `articles.sitemap` | `GET /api/articles?fields[]=slug&fields[]=locale&fields[]=publishedAt&fields[]=updatedAt` | public role with `find`, or an API token with `find` | 11 | 8 | server/routes/sitemap.xml.ts | Strapi adds `id` and `documentId` to every document whatever `fields` says; they cannot be dropped without a custom controller. |
 | `articles.reading-path` | `GET /api/articles?fields[]=documentId&fields[]=slug&fields[]=title` | public role with `find`, or an API token with `find` | 4 | 7 | server/api/reading-path.get.ts | Strapi adds `id` to every document whatever `fields` says. |
@@ -123,7 +123,7 @@ V15.3.1 is met with an accepted risk: the surplus fields below remain, and nothi
 | `data.references` | as shared `reference` | as shared `reference` |
 | `data.localizations` | as shared `localization-article` | as shared `localization-article` |
 | `data.blocks[shared.rich-text]` | `id`, `__component`, `body` | `blockId` |
-| `data.blocks[shared.quote]` | `id`, `__component`, `body`, `title` | `blockId` |
+| `data.blocks[shared.quote]` | `id`, `__component`, `body`, `title` | `blockId`, `quote`, `author`, `role`, `sourceUrl` |
 | `data.blocks[shared.media]` | `id`, `__component`, `file`, `caption`, `credit` | `blockId` |
 | `data.blocks[shared.media].file` | as shared `media-card` | as shared `media-card` |
 | `data.blocks[shared.media].credit` | as shared `image-credit` | as shared `image-credit` |
@@ -243,7 +243,7 @@ V15.3.1 is met with an accepted risk: the surplus fields below remain, and nothi
 
 | Route | Method and path | Auth | Required | Surplus | Read by | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| `about.find` | `GET /api/about` | public role with `find`, or an API token with `find` | 224 | 16 | server/api/about.get.ts (`publicAbout`) | Single type; the query is `ABOUT_POPULATE`. The frontend re-filters the body with its own allow-list, which this shape mirrors. |
+| `about.find` | `GET /api/about` | public role with `find`, or an API token with `find` | 224 | 20 | server/api/about.get.ts (`publicAbout`) | Single type; the query is `ABOUT_POPULATE`. The frontend re-filters the body with its own allow-list, which this shape mirrors. |
 | `pages.find` | `GET /api/pages` | API token with `find`; no role | 249 | 209 | server/utils/pageSections.ts (`parsePage`) | Token only. The frontend asks for one page by `limit`, so the pagination is offset based. The query is `PAGE_POPULATE`, which names `url`, `alternativeText`, `width`, `height` and `mime` for each media, as `parsePage` reads them. `pageType`, `visibility`, `templateId` and `templateVersion` are the page settings of `withPageSettings` (#414): surplus until the frontend reads them; `visibility` is a component (`inMenu`, `inSitemap`, `noindex`), returned only when the query populates it, which `PAGE_POPULATE` does not. `templateSamples` and `templateFixed` are private and never returned. |
 | `pages.slugs` | `GET /api/pages?fields[]=slug` | API token with `find`; no role | 5 | 5 | modules/static-routes.ts | Token only. Strapi adds `id` and `documentId` whatever `fields` says. |
 
@@ -255,7 +255,7 @@ V15.3.1 is met with an accepted risk: the surplus fields below remain, and nothi
 | `data` | `id`, `documentId`, `title`, `locale`, `seo`, `blocks` | `createdAt`, `updatedAt`, `publishedAt` |
 | `data.seo` | as shared `seo-card` | as shared `seo-card` |
 | `data.blocks[shared.rich-text]` | `id`, `__component`, `body` | `blockId` |
-| `data.blocks[shared.quote]` | `id`, `__component`, `body`, `title` | `blockId` |
+| `data.blocks[shared.quote]` | `id`, `__component`, `body`, `title` | `blockId`, `quote`, `author`, `role`, `sourceUrl` |
 | `data.blocks[shared.media]` | `id`, `__component`, `file`, `caption`, `credit` | `blockId` |
 | `data.blocks[shared.media].file` | as shared `media-card` | as shared `media-card` |
 | `data.blocks[shared.media].credit` | as shared `image-credit` | as shared `image-credit` |

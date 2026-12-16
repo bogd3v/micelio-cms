@@ -1114,8 +1114,12 @@ export interface SharedQuote extends Struct.ComponentSchema {
     icon: 'indent'
   }
   attributes: {
+    author: Schema.Attribute.String
     blockId: Schema.Attribute.String
     body: Schema.Attribute.Text
+    quote: Schema.Attribute.Text
+    role: Schema.Attribute.String
+    sourceUrl: Schema.Attribute.String
     title: Schema.Attribute.String
   }
 }
