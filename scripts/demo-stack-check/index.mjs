@@ -18,7 +18,7 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { builderFailureLines, lastRebuildSucceeded, missingVariables, portsOverride, spawnOptions, STACKS } from './checks.mjs';
+import { builderFailureLines, lastRebuildSucceeded, missingVariables, portsOverride, spawnOptions, STACKS, themeStoreReady } from './checks.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const FIRST_ARTICLE = '/blog/starting-a-balcony-garden';
@@ -129,7 +129,36 @@ async function checkStatic(ctx, rebuilds) {
   console.log('last-rebuild succeeded');
 }
 
-/** The dynamic demo: up, the CMS healthy, the frontend serving the first seeded article. */
+/** Runs `code` with the Node of the running frontend, so as the image's user, with `token` as its one argument. */
+async function inFrontend(ctx, describe, code, token) {
+  const result = await ctx.compose(['exec', '-T', 'frontend', '/nodejs/bin/node', '-e', code, token]);
+  if (result.code !== 0) throw new Error(`${describe} exited ${result.code}:\n${result.output}`);
+}
+
+/** The frontend's server installs from the registry, and what its user writes in the theme store outlives the container. */
+async function checkThemeStore(ctx) {
+  const res = await fetch(`http://127.0.0.1:${ctx.ports.frontend}/api/theme/status`, { signal: AbortSignal.timeout(5000) });
+  const body = await res.text();
+  if (res.status !== 200 || !themeStoreReady(body)) {
+    throw new Error(`GET /api/theme/status answered ${res.status} and its server does not install from the registry:\n${body}`);
+  }
+  console.log('theme store on');
+
+  const token = randomBytes(8).toString('hex');
+  const file = "require('path').join(process.env.MICELIO_THEME_STORE, '.demo-stack-check')";
+  await inFrontend(ctx, 'writing in the theme store', `require('fs').writeFileSync(${file}, process.argv[1])`, token);
+  const recreate = await ctx.compose(['up', '-d', '--force-recreate', '--no-deps', 'frontend']);
+  if (recreate.code !== 0) throw new Error(`recreating the frontend exited ${recreate.code}:\n${recreate.output}`);
+  await inFrontend(
+    ctx,
+    'reading the theme store after the frontend was recreated',
+    `const fs = require('fs'); if (fs.readFileSync(${file}, 'utf8') !== process.argv[1]) throw new Error('the file does not hold what was written'); fs.unlinkSync(${file})`,
+    token
+  );
+  console.log('theme store kept');
+}
+
+/** The dynamic demo: up, the CMS healthy, the frontend serving the first seeded article, then its theme store. */
 async function checkDynamic(ctx) {
   const up = await ctx.compose(['up', '-d', 'frontend']);
   if (up.code !== 0) throw new Error(`docker compose up exited ${up.code}:\n${up.output.split('\n').slice(-40).join('\n')}`);
@@ -145,6 +174,7 @@ async function checkDynamic(ctx) {
   const url = `http://127.0.0.1:${ctx.ports.frontend}${FIRST_ARTICLE}`;
   await waitFor(`GET ${FIRST_ARTICLE} of the frontend to answer 200`, async () => (await status(url)) === 200, ctx.timeoutMs);
   console.log(`frontend ${FIRST_ARTICLE} 200`);
+  await checkThemeStore(ctx);
 }
 
 /** Runs the check; returns the exit code. */
