@@ -5,6 +5,7 @@ import {
   missingVariables,
   portsOverride,
   spawnOptions,
+  themeStoreReady,
 } from '../scripts/demo-stack-check/checks.mjs'
 
 // Bogd3v/micelio-cms#535: the pure parts of `npm run test:demo-stacks`; the Docker run itself is not in Jest.
@@ -34,6 +35,17 @@ describe('demo stack check', () => {
     expect(lastRebuildSucceeded(body(null))).toBe(false)
     expect(lastRebuildSucceeded(JSON.stringify({ data: { configured: false } }))).toBe(false)
     expect(lastRebuildSucceeded('<html>502</html>')).toBe(false)
+  })
+
+  it('accepts only a theme status whose server installs from the registry', () => {
+    const body = (registry) => JSON.stringify({ available: { builtIn: [], registry } })
+    expect(themeStoreReady(body({ install: true, tiers: ['official'] }))).toBe(true)
+    expect(themeStoreReady(body({ install: false, tiers: [] }))).toBe(false)
+    expect(themeStoreReady(body({ install: 'true' }))).toBe(false)
+    expect(themeStoreReady(body(null))).toBe(false)
+    expect(themeStoreReady(JSON.stringify({ install: true }))).toBe(false)
+    expect(themeStoreReady('null')).toBe(false)
+    expect(themeStoreReady('<html>502</html>')).toBe(false)
   })
 
   it('writes an override that changes only the ports of cms and site', () => {

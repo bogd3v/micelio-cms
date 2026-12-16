@@ -25,6 +25,19 @@ services:
     volumes:
       - demo-secrets:/secrets
 
+  # Gives the frontend's user (65532, distroless) the volume that holds the themes it installs from
+  # the registry. Docker creates an empty named volume owned by root, the frontend does not run as
+  # root, and every install would fail with EACCES. Changes only the owner of /themes, on every up.
+  theme-store:
+    extends:
+      service: init
+    entrypoint:
+      - node
+      - -e
+      - require('fs').chownSync('/themes', 65532, 65532)
+    volumes: !override
+      - demo-themes:/themes
+
   db:
     image: postgres:18-alpine
     environment:
@@ -114,13 +127,19 @@ services:
       # as the browser opens it. The CMS gives the demo's frontend token the
       # exchange permission (MICELIO_DEMO=true).
       NUXT_PREVIEW_ADMIN_ORIGIN: http://localhost:1337
+      # Where the server keeps the themes it installs from the registry.
+      MICELIO_THEME_STORE: /themes
     volumes:
       - demo-secrets:/secrets:ro
+      - demo-themes:/themes
     depends_on:
       cms:
         condition: service_healthy
+      theme-store:
+        condition: service_completed_successfully
 
 volumes:
   demo-secrets:
   demo-db:
   demo-uploads:
+  demo-themes:

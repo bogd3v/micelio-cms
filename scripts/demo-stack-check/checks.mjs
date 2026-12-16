@@ -1,6 +1,7 @@
 // The pure parts of the demo stack check (bogd3v/micelio-cms#535): which variables a compose file needs, which
 // builder lines mean it could not read `build.env` or write `demo-site`, whether the admin reads a rebuild that
-// succeeded, and the compose override that moves the published ports. Tested in tests/demo-stack-check.test.js.
+// succeeded, whether the frontend's server installs themes from the registry, and the compose override that moves the
+// published ports. Tested in tests/demo-stack-check.test.js.
 // docs/architecture/testing.md ("Demo stack check").
 
 /**
@@ -40,6 +41,17 @@ export function lastRebuildSucceeded(body) {
     return false; // not JSON: the admin did not answer as the route does
   }
   return parsed?.data?.lastRebuild?.status === 'succeeded';
+}
+
+/** True only when `body` is the JSON of the frontend's `GET /api/theme/status` and its server installs themes from the registry. */
+export function themeStoreReady(body) {
+  let parsed;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    return false; // not JSON: the frontend did not answer as the route does
+  }
+  return parsed?.available?.registry?.install === true;
 }
 
 /**
