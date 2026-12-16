@@ -6,6 +6,7 @@ import { blocksToPlainText } from '../src/api/article/utils/plain-text'
 import type { Modules } from '@strapi/strapi'
 import type { ApiDocument } from './helpers/api-types'
 import { elementAt } from './helpers/elements'
+import { rowsOf, type Answer } from './helpers/typed-reads'
 
 const ARTICLE_UID = 'api::article.article'
 
@@ -30,14 +31,12 @@ describe('Playground block', () => {
   const create = (data: ArticleInput) => strapi.documents(ARTICLE_UID).create({ data })
 
   async function publishedBlocks(slug: string, populate: object) {
-    const res = await request(strapi.server.httpServer)
-      .get('/api/articles')
-      .query({ filters: { slug: { $eq: slug } }, populate })
-      .expect(200)
-    const article = elementAt(
-      res.body.data as (ApiDocument & { blocks: { __component: string }[] })[],
-      0
-    )
+    const res: Answer<{ data: (ApiDocument & { blocks: { __component: string }[] })[] }> =
+      await request(strapi.server.httpServer)
+        .get('/api/articles')
+        .query({ filters: { slug: { $eq: slug } }, populate })
+        .expect(200)
+    const article = elementAt(res.body.data, 0)
     return article.blocks
   }
 
@@ -178,9 +177,9 @@ describe('Playground block', () => {
       title: 'Searchable caption',
       blocks: [playground({ caption: 'Aves del humedal' })],
     })
-    const row = await strapi.db
-      .query(ARTICLE_UID)
-      .findOne({ where: { documentId: draft.documentId, publishedAt: null } })
-    expect(row.plainText).toBe('Aves del humedal')
+    const row = await rowsOf<{ plainText: string }>(ARTICLE_UID).findOne({
+      where: { documentId: draft.documentId, publishedAt: null },
+    })
+    expect(row!.plainText).toBe('Aves del humedal')
   })
 })

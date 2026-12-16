@@ -2,6 +2,8 @@ import { describe, it, expect, beforeAll, afterAll } from '@jest/globals'
 import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { uploadResponseHeaders } from '../src/utils/upload-headers'
+import { elementAt } from './helpers/elements'
+import { apiTokens, rowsOf, uploads, type Answer } from './helpers/typed-reads'
 
 describe('uploadResponseHeaders', () => {
   it.each(['image/png', 'image/jpeg', 'video/mp4', 'audio/mpeg', 'application/pdf'])(
@@ -35,8 +37,12 @@ describe('Uploads served from the admin origin', () => {
   let token = ''
 
   /** Uploads through the content API route, where the type rules are applied. */
-  const upload = (name: string, content: string | Buffer, mimetype: string) =>
-    http()
+  const upload = async (
+    name: string,
+    content: string | Buffer,
+    mimetype: string
+  ): Promise<Answer<{ url: string }[]>> =>
+    await http()
       .post('/api/upload')
       .set('Authorization', `Bearer ${token}`)
       .attach('files', Buffer.from(content), { filename: name, contentType: mimetype })
@@ -44,7 +50,7 @@ describe('Uploads served from the admin origin', () => {
   beforeAll(async () => {
     await setupStrapi()
     token = (
-      await strapi.service('admin::api-token').create({
+      await apiTokens().create({
         name: 'uploader',
         type: 'full-access',
         lifespan: null,
@@ -53,8 +59,8 @@ describe('Uploads served from the admin origin', () => {
   })
 
   afterAll(async () => {
-    const files = await strapi.db.query('plugin::upload.file').findMany()
-    for (const file of files) await strapi.plugin('upload').service('upload').remove(file)
+    const files = await rowsOf('plugin::upload.file').findMany()
+    for (const file of files) await uploads().remove(file)
     await cleanupStrapi()
   })
 
@@ -70,7 +76,7 @@ describe('Uploads served from the admin origin', () => {
       'image/svg+xml'
     )
     expect(sent.status).toBe(201)
-    const res = await http().get(sent.body[0].url)
+    const res = await http().get(elementAt(sent.body, 0).url)
     expect(res.status).toBe(200)
     expect(res.headers['content-security-policy']).toMatch(/sandbox/)
     expect(res.headers['content-security-policy']).not.toMatch(/unsafe-inline'.*script|script-src/)
@@ -80,13 +86,13 @@ describe('Uploads served from the admin origin', () => {
 
   it('serves a text file sandboxed too', async () => {
     const sent = await upload('notes.txt', 'plain notes', 'text/plain')
-    const res = await http().get(sent.body[0].url)
+    const res = await http().get(elementAt(sent.body, 0).url)
     expect(res.headers['content-disposition']).toBe('attachment')
   })
 
   it('serves a raster image inline, with nosniff', async () => {
     const sent = await upload('dot.png', PNG, 'image/png')
-    const res = await http().get(sent.body[0].url)
+    const res = await http().get(elementAt(sent.body, 0).url)
     expect(res.status).toBe(200)
     expect(res.headers['content-disposition']).toBeUndefined()
     expect(res.headers['x-content-type-options']).toBe('nosniff')

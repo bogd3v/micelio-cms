@@ -4,6 +4,7 @@ import { setupStrapi, cleanupStrapi } from './strapi'
 import { getRole } from './helpers/permissions'
 import { asClient, restoreRateLimitEnv, setRateLimitEnv } from './helpers/rate-limit-env'
 import { present } from './helpers/elements'
+import { apiTokens, adminUsers, jwt, rowsOf, users } from './helpers/typed-reads'
 
 const TOKEN_UID = 'admin::api-token'
 const SECRET = 'forwarder-secret-0123456789-abcdefghij'
@@ -39,20 +40,22 @@ describe('Rate limiting: API tokens', () => {
     })
     await setupStrapi()
 
-    const service = strapi.service(TOKEN_UID)
     for (const name of ['frontend', 'second', 'late', 'expired'] as const) {
-      tokens[name] = (await service.create({ name, type: 'read-only', lifespan: null })).accessKey
+      tokens[name] = (
+        await apiTokens().create({ name, type: 'read-only', lifespan: null })
+      ).accessKey
     }
     // A token past its expiry.
-    await strapi.db
-      .query(TOKEN_UID)
-      .updateMany({ where: { name: 'expired' }, data: { expiresAt: new Date(Date.now() - 1000) } })
+    await rowsOf(TOKEN_UID).updateMany({
+      where: { name: 'expired' },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    })
 
     // Admin-kind tokens belong to an admin user, as the admin panel creates them.
-    const superAdmin = await strapi.db
-      .query('admin::role')
-      .findOne({ where: { code: 'strapi-super-admin' } })
-    const owner = await strapi.service('admin::user').create({
+    const superAdmin = (await rowsOf<{ id: number }>('admin::role').findOne({
+      where: { code: 'strapi-super-admin' },
+    }))!
+    const owner = await adminUsers().create({
       email: 'owner@example.com',
       firstname: 'Owner',
       password: 'Passw0rd!x',
@@ -72,7 +75,7 @@ describe('Rate limiting: API tokens', () => {
     }
 
     const role = await getRole('authenticated')
-    const user = await strapi.plugin('users-permissions').service('user').add({
+    const user = await users().add({
       username: 'reader',
       email: 'reader@example.com',
       password: 'Sup3r-secret',
@@ -80,7 +83,7 @@ describe('Rate limiting: API tokens', () => {
       confirmed: true,
       role: role.id,
     })
-    userJwt = strapi.plugin('users-permissions').service('jwt').issue({ id: user.id })
+    userJwt = jwt().issue({ id: user.id })
   })
 
   afterAll(async () => {

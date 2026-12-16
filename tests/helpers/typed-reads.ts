@@ -8,7 +8,7 @@ import type { Response } from 'supertest'
  * A response whose JSON body the suite names, for the variable that receives a supertest request:
  * `const res: Answer<{ data: Row[] }> = await request(server).get(path)`.
  */
-export interface Answer<Body> extends Pick<Response, 'status' | 'headers' | 'text'> {
+export interface Answer<Body> extends Pick<Response, 'status' | 'headers' | 'text' | 'type'> {
   body: Body
 }
 
@@ -105,9 +105,72 @@ interface AdminRoles {
   getSuperAdmin(): Promise<{ id: number } | null>
   create(attributes: { name: string; description: string }): Promise<{ id: number }>
   addPermissions(roleId: number, permissions: object[]): Promise<unknown>
+  assignPermissions(roleId: number, permissions: object[]): Promise<unknown>
 }
 
 /** The roles of the admin panel. */
 export function adminRoles(): AdminRoles {
   return serviceOf<AdminRoles>('admin::role')
+}
+
+interface ApiTokens {
+  create(token: {
+    name: string
+    type: 'full-access' | 'read-only' | 'custom'
+    lifespan: number | null
+    description?: string
+    permissions?: string[]
+  }): Promise<{ id: number; accessKey: string }>
+}
+
+/** The API tokens of the admin panel. */
+export function apiTokens(): ApiTokens {
+  return serviceOf<ApiTokens>('admin::api-token')
+}
+
+/**
+ * A message passed to `strapi.log`, as text. Strapi types it as `string | object`; the suites log
+ * strings, which stay as they are, and read them back to match them.
+ */
+export function logText(message: unknown): string {
+  return typeof message === 'string' ? message : JSON.stringify(message)
+}
+
+interface Uploads {
+  upload(params: {
+    files: { filepath: string; originalFilename: string; mimetype: string; size: number }
+    data: { fileInfo: { name: string } }
+  }): Promise<{ id: number }[]>
+  remove(file: unknown): Promise<unknown>
+}
+
+/** The upload service of the upload plugin. */
+export function uploads(): Uploads {
+  return pluginService<Uploads>('upload', 'upload')
+}
+
+/** What the admin shows of the fields `Field`: the description of each. */
+interface Configuration<Field extends string> {
+  metadatas: Record<Field, { edit: { description: string } }>
+}
+
+interface AdminContentTypes {
+  findConfiguration<Field extends string>(contentType: {
+    uid: string
+  }): Promise<Configuration<Field>>
+}
+
+interface AdminComponents {
+  findComponent(uid: string): { attributes: Record<string, unknown> }
+  findConfiguration<Field extends string>(component: unknown): Promise<Configuration<Field>>
+}
+
+/** The Content Manager's service for content types, which reads what the admin shows of a field. */
+export function adminContentTypes(): AdminContentTypes {
+  return pluginService<AdminContentTypes>('content-manager', 'content-types')
+}
+
+/** The Content Manager's service for components. */
+export function adminComponents(): AdminComponents {
+  return pluginService<AdminComponents>('content-manager', 'components')
 }

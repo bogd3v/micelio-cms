@@ -32,9 +32,16 @@ interface Attribute {
   required?: boolean
 }
 
+/** The `attributes` of a component schema file, for the names `Name` the caller reads. */
+function attributesOf<Name extends string = string>(file: string): Record<Name, Attribute> {
+  const schema = JSON.parse(fs.readFileSync(file, 'utf8')) as {
+    attributes: Record<Name, Attribute>
+  }
+  return schema.attributes
+}
+
 function attributes(name: string): Record<string, Attribute> {
-  const file = path.join(process.cwd(), 'src', 'components', 'section', `${name}.json`)
-  return JSON.parse(fs.readFileSync(file, 'utf8')).attributes
+  return attributesOf(path.join(process.cwd(), 'src', 'components', 'section', `${name}.json`))
 }
 
 // `eyebrow` and `anchor` (#441): optional strings on the twelve sections whose renderer uses
@@ -114,7 +121,7 @@ describe('sections with an icon field offer iconStyle', () => {
         present(category, 'category'),
         `${name}.json`
       )
-      const attrs = JSON.parse(fs.readFileSync(file, 'utf8')).attributes
+      const attrs = attributesOf(file)
       expect([uid, 'iconStyle' in attrs]).toEqual([uid, false])
     }
   })
@@ -137,7 +144,7 @@ describe('sections with a SectionHead offer eyebrow and anchor', () => {
 describe('faq items can open by default', () => {
   it('section.faq-item has a boolean defaultOpen that is false unless set (#447)', () => {
     const file = path.join(process.cwd(), 'src', 'components', 'section', 'faq-item.json')
-    const { defaultOpen } = JSON.parse(fs.readFileSync(file, 'utf8')).attributes
+    const { defaultOpen } = attributesOf<'defaultOpen'>(file)
     expect(defaultOpen).toEqual({ type: 'boolean', default: false })
   })
 })
@@ -145,7 +152,9 @@ describe('faq items can open by default', () => {
 describe('testimonials can name their source, logo and rating', () => {
   it('section.testimonial has an optional sourceUrl, logo and rating of 1 to 5 (#451)', () => {
     const file = path.join(process.cwd(), 'src', 'components', 'section', 'testimonial.json')
-    const attrs = JSON.parse(fs.readFileSync(file, 'utf8')).attributes
+    const attrs = attributesOf<'sourceUrl' | 'logo' | 'rating' | 'quote' | 'author' | 'avatar'>(
+      file
+    )
     expect(attrs.sourceUrl).toEqual({ type: 'string', regex: '^https?://\\S+$' })
     expect(attrs.logo).toEqual({ type: 'media', multiple: false, allowedTypes: ['images'] })
     expect(attrs.rating).toEqual({ type: 'integer', min: 1, max: 5 })
@@ -238,7 +247,7 @@ describe('page sections can share a group, and a page can reference a reusable b
       present(category, 'category'),
       `${name}.json`
     )
-    return JSON.parse(fs.readFileSync(file, 'utf8')).attributes
+    return attributesOf(file)
   }
   const GROUP = { type: 'component', repeatable: false, component: 'section.group' }
   const grouped = Object.values(catalogue)

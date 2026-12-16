@@ -3,8 +3,22 @@ import { formatJsonLogLine, jsonLogFormat, type LogInfo } from '../src/utils/jso
 import { Writable } from 'node:stream'
 import { createLogger, winston } from '@strapi/logger'
 import loggerConfig from '../config/logger'
+import { elementAt } from './helpers/elements'
 
 // V16.2.2 and V16.2.4 (#180): one JSON object per line, timestamp in UTC.
+
+/** A line of the logger as the suite reads it. */
+interface LogLine {
+  timestamp: string
+  level: string
+  message: string
+  stack?: string
+  detail?: string
+  error?: string
+  cause?: string
+}
+
+const parse = (line: string): LogLine => JSON.parse(line) as LogLine
 
 const fixed = () => new Date('2026-10-14T10:00:00.123Z')
 
@@ -18,7 +32,7 @@ describe('formatJsonLogLine', () => {
   it('writes one valid JSON line with timestamp, level and message', () => {
     const line = formatJsonLogLine({ level: 'info', message: 'hello' }, fixed)
     expect(line).not.toContain('\n')
-    expect(JSON.parse(line)).toEqual({
+    expect(parse(line)).toEqual({
       timestamp: '2026-10-14T10:00:00.123Z',
       level: 'info',
       message: 'hello',
@@ -26,7 +40,7 @@ describe('formatJsonLogLine', () => {
   })
 
   it('keeps the metadata at the top level but never lets it overwrite the fixed fields', () => {
-    const parsed = JSON.parse(
+    const parsed = parse(
       formatJsonLogLine(
         {
           level: 'warn',
@@ -56,7 +70,7 @@ describe('formatJsonLogLine', () => {
       fixed
     )
     expect(line.split('\n')).toHaveLength(1)
-    const parsed = JSON.parse(line)
+    const parsed = parse(line)
     expect(parsed.message).toContain('boom')
     expect(parsed.message).toContain('\n')
     expect(parsed.message).toContain('json-log-format.test')
@@ -74,24 +88,24 @@ describe('formatJsonLogLine', () => {
       fixed
     )
     expect(line).not.toContain('a@example.com')
-    const parsed = JSON.parse(line)
+    const parsed = parse(line)
     expect(parsed.detail).toBeUndefined()
     expect(parsed).toMatchObject({ name: 'DatabaseError', code: '23505' })
   })
 
   it('writes an Error in metadata as message and stack only', () => {
     const error = Object.assign(new Error('failed'), { detail: 'Key (email)=(a@example.com)' })
-    const parsed = JSON.parse(formatJsonLogLine({ level: 'warn', message: 'm', error }, fixed))
+    const parsed = parse(formatJsonLogLine({ level: 'warn', message: 'm', error }, fixed))
     expect(parsed.error).toContain('failed')
     expect(parsed.error).not.toContain('a@example.com')
   })
 
   it('writes an object message as JSON and a stack contained in the message once', () => {
-    expect(JSON.parse(formatJsonLogLine({ level: 'info', message: { a: 1 } }, fixed)).message).toBe(
+    expect(parse(formatJsonLogLine({ level: 'info', message: { a: 1 } }, fixed)).message).toBe(
       '{"a":1}'
     )
     const stack = 'Error: x\n    at y'
-    const parsed = JSON.parse(formatJsonLogLine({ level: 'error', message: stack, stack }, fixed))
+    const parsed = parse(formatJsonLogLine({ level: 'error', message: stack, stack }, fixed))
     expect(parsed.message).toBe(stack)
   })
 
@@ -101,19 +115,19 @@ describe('formatJsonLogLine', () => {
       fixed
     )
     expect(line.split('\n')).toHaveLength(1)
-    expect(JSON.parse(line).cause).toContain('inner')
+    expect(parse(line).cause).toContain('inner')
   })
 
   it('cannot be forged by line breaks in the message', () => {
     const line = formatJsonLogLine({ level: 'info', message: 'a\n{"level":"error"}' }, fixed)
     expect(line.split('\n')).toHaveLength(1)
-    expect(JSON.parse(line).level).toBe('info')
+    expect(parse(line).level).toBe('info')
   })
 
   it('does not throw on circular metadata', () => {
     const loop: Record<string, unknown> = {}
     loop.self = loop
-    const parsed = JSON.parse(formatJsonLogLine({ level: 'info', message: 'm', loop }, fixed))
+    const parsed = parse(formatJsonLogLine({ level: 'info', message: 'm', loop }, fixed))
     expect(parsed).toMatchObject({ level: 'info', message: 'm' })
   })
 
@@ -121,7 +135,7 @@ describe('formatJsonLogLine', () => {
     'ends the timestamp in Z whatever the TZ is (%s)',
     (tz) => {
       process.env.TZ = tz
-      const { timestamp } = JSON.parse(formatJsonLogLine({ level: 'info', message: 'm' }))
+      const { timestamp } = parse(formatJsonLogLine({ level: 'info', message: 'm' }))
       expect(timestamp).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
       expect(Math.abs(Date.parse(timestamp) - Date.now())).toBeLessThan(5000)
     }
@@ -129,7 +143,7 @@ describe('formatJsonLogLine', () => {
 
   it('uses the UTC instant, not the local wall clock, under a non-UTC TZ', () => {
     process.env.TZ = 'Asia/Kolkata'
-    const parsed = JSON.parse(formatJsonLogLine({ level: 'info', message: 'm' }, fixed))
+    const parsed = parse(formatJsonLogLine({ level: 'info', message: 'm' }, fixed))
     expect(parsed.timestamp).toBe('2026-10-14T10:00:00.123Z')
   })
 })
@@ -138,7 +152,7 @@ describe('jsonLogFormat', () => {
   it('writes the line to the symbol winston reads', () => {
     const info: LogInfo = { level: 'info', message: 'x' }
     const out = jsonLogFormat.transform(info)
-    expect(JSON.parse(String(out[Symbol.for('message')])).message).toBe('x')
+    expect(parse(String(out[Symbol.for('message')])).message).toBe('x')
   })
 })
 
@@ -170,7 +184,8 @@ describe('the real Strapi logger with config/logger', () => {
     }
     const lines = written.join('').split('\n').filter(Boolean)
     expect(lines).toHaveLength(2)
-    const [whole, wrapped] = lines.map((l) => JSON.parse(l))
+    const whole = parse(elementAt(lines, 0))
+    const wrapped = parse(elementAt(lines, 1))
     expect(whole.message).toContain('whole')
     expect(whole.detail).toBeUndefined()
     expect(wrapped.error).toContain('inner')

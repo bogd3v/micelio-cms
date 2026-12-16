@@ -7,6 +7,7 @@ import {
   retiredLinkCount,
   type RetiredValues,
 } from './helpers/retired-rich-text'
+import { logText } from './helpers/typed-reads'
 
 // The boot migration of #445, fourth pull request: every `section.rich-text` of a page becomes a
 // `shared.rich-text` (`prose`) in place, drafts and published, and the boot log names what the move
@@ -44,7 +45,7 @@ const sectionsOf = async (documentId: string, status: 'draft' | 'published') =>
 
 /** The warnings the boot log got that name the page `slug`. */
 const warningsFor = (warn: jest.SpiedFunction<typeof strapi.log.warn>, slug: string): string[] =>
-  warn.mock.calls.map(([message]) => String(message)).filter((m) => m.includes(`"${slug}"`))
+  warn.mock.calls.map(([message]) => logText(message)).filter((m) => m.includes(`"${slug}"`))
 
 describe('the prose boot migration', () => {
   let warn: jest.SpiedFunction<typeof strapi.log.warn>

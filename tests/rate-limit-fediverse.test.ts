@@ -3,6 +3,7 @@ import http from 'http'
 import request from 'supertest'
 import { setupStrapi, cleanupStrapi, serverHost } from './strapi'
 import { asClient, restoreRateLimitEnv, setRateLimitEnv } from './helpers/rate-limit-env'
+import { logText, type Answer } from './helpers/typed-reads'
 
 const ACTIVITY_JSON = 'application/activity+json'
 const INBOX = '/fediverse/user/devbog/inbox'
@@ -152,7 +153,7 @@ describe('Rate limiting: fediverse inbox', () => {
     await statuses(4, () => postInbox(INBOX, client))
     expect((await postInbox(INBOX, client)).status).toBe(429)
 
-    const actor = await api()
+    const actor: Answer<{ type: string }> = await api()
       .get(ACTOR)
       .set({ ...client, Accept: ACTIVITY_JSON })
     expect(actor.status).toBe(200)
@@ -184,7 +185,7 @@ describe('Rate limiting: fediverse inbox', () => {
         const results = await statuses(6, () => postInbox(INBOX, client))
         expect(results).toEqual(Array(6).fill(401))
         const warnings = warn.mock.calls.filter(([message]) =>
-          String(message).includes('[fediverse] request guard failed')
+          logText(message).includes('[fediverse] request guard failed')
         )
         expect(warnings).toHaveLength(1)
       } finally {

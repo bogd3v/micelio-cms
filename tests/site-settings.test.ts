@@ -4,6 +4,7 @@ import { SITE_UID } from '@micelio/strapi-plugin-core/strapi-server'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { setPublicPermissions, setRolePermissions } from './helpers/permissions'
 import type { ApiSiteSetting } from './helpers/api-types'
+import { apiTokens, locales as i18nLocales, type Answer } from './helpers/typed-reads'
 import {
   neutralSiteSettings,
   revokeSiteSettingPermissions,
@@ -31,7 +32,7 @@ describe('Site settings', () => {
   const http = () => request(strapi.server.httpServer)
 
   async function read(locale?: string, populate: unknown = '*'): Promise<ApiSiteSetting> {
-    const res = await http()
+    const res: Answer<{ data: ApiSiteSetting }> = await http()
       .get('/api/site-setting')
       .query({ populate, ...(locale ? { locale } : {}) })
       .set(auth)
@@ -46,7 +47,7 @@ describe('Site settings', () => {
 
   beforeAll(async () => {
     await setupStrapi()
-    const { accessKey } = await strapi.service('admin::api-token').create({
+    const { accessKey } = await apiTokens().create({
       name: 'frontend',
       type: 'custom',
       lifespan: null,
@@ -89,7 +90,7 @@ describe('Site settings', () => {
   it('seeds every configured locale among English and Spanish, only once', async () => {
     expect(await seedSiteSettings(strapi)).toEqual([])
 
-    await strapi.plugin('i18n').service('locales').create({ code: 'es', name: 'Spanish (es)' })
+    await i18nLocales().create({ code: 'es', name: 'Spanish (es)' })
     await strapi.store.delete(SEED_MARKER)
 
     expect(await seedSiteSettings(strapi)).toEqual(['en', 'es'])
@@ -220,9 +221,12 @@ describe('Site settings', () => {
   it('rejects readers without the frontend token', async () => {
     expect((await http().get('/api/site-setting')).status).toBe(403)
 
-    const { accessKey } = await strapi
-      .service('admin::api-token')
-      .create({ name: 'other', type: 'custom', lifespan: null, permissions: [] })
+    const { accessKey } = await apiTokens().create({
+      name: 'other',
+      type: 'custom',
+      lifespan: null,
+      permissions: [],
+    })
     const other = await http()
       .get('/api/site-setting')
       .set({ Authorization: `Bearer ${accessKey}` })

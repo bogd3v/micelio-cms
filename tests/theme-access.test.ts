@@ -12,6 +12,15 @@ import {
 } from '../src/migrations/api-tokens'
 import { SITE_UID } from '@micelio/strapi-plugin-core/strapi-server'
 import { startFakeRegistry, type FakeRegistry } from './helpers/fake-registry'
+import {
+  adminRoles,
+  adminUsers,
+  locales as i18nLocales,
+  rowsOf,
+  serviceOf,
+  type AdminLogin,
+  type Answer,
+} from './helpers/typed-reads'
 
 // Who may change the theme (micelio-cms#97 and #579, micelio ADR 0009, "Who may change the theme"):
 // the Super Admin, and any role to which a Super Admin gave `plugin::micelio.themes.manage`. Editor
@@ -70,9 +79,23 @@ const FULL = {
   ],
 }
 
+/** The body of the routes of the theme and of the Content Manager, with the fields the suite reads. */
+interface Reply {
+  data: {
+    before: Record<string, unknown>
+    after: Record<string, unknown>
+    indexAvailable: boolean
+    themes: { id: string }[]
+    update: { version: string }
+    status: unknown
+  }
+  error: { message: string; details: unknown }
+}
+
 describe('Who may change the theme', () => {
   const http = () => request(strapi.server.httpServer)
-  const permissions = () => strapi.db.query('admin::permission')
+  const permissions = () =>
+    rowsOf<{ id: number; properties: { fields?: string[] } }>('admin::permission')
   const as = (token: string) => ({ Authorization: `Bearer ${token}` })
   let counter = 0
   let registry: FakeRegistry
@@ -80,9 +103,9 @@ describe('Who may change the theme', () => {
 
   async function signInAs(code: string): Promise<string> {
     counter += 1
-    const role = await strapi.db.query('admin::role').findOne({ where: { code } })
+    const role = (await rowsOf<{ id: number }>('admin::role').findOne({ where: { code } }))!
     const email = `theme-${counter}@example.test`
-    await strapi.service('admin::user').create({
+    await adminUsers().create({
       email,
       password: PASSWORD,
       firstname: 'Theme',
@@ -90,7 +113,10 @@ describe('Who may change the theme', () => {
       isActive: true,
       roles: [role.id],
     })
-    const res = await http().post('/admin/login').send({ email, password: PASSWORD }).expect(200)
+    const res: Answer<AdminLogin> = await http()
+      .post('/admin/login')
+      .send({ email, password: PASSWORD })
+      .expect(200)
     return res.body.data.token ?? res.body.data.accessToken
   }
   /**
@@ -105,11 +131,11 @@ describe('Who may change the theme', () => {
     createThemeFields = null as string[] | null,
   } = {}): Promise<string> {
     counter += 1
-    const role = await strapi.service('admin::role').create({
+    const role = await adminRoles().create({
       name: `Late role ${counter}`,
       description: 'Created after boot',
     })
-    await strapi.service('admin::role').assignPermissions(role.id, [
+    await adminRoles().assignPermissions(role.id, [
       ...[
         { action: CREATE, fields: createThemeFields ?? themeFields },
         { action: UPDATE, fields: themeFields },
@@ -122,7 +148,7 @@ describe('Who may change the theme', () => {
       ...(canManage ? [{ action: MANAGE, subject: null, properties: {}, conditions: [] }] : []),
     ])
     const email = `theme-late-${counter}@example.test`
-    await strapi.service('admin::user').create({
+    await adminUsers().create({
       email,
       password: PASSWORD,
       firstname: 'Late',
@@ -130,7 +156,10 @@ describe('Who may change the theme', () => {
       isActive: true,
       roles: [role.id],
     })
-    const res = await http().post('/admin/login').send({ email, password: PASSWORD }).expect(200)
+    const res: Answer<AdminLogin> = await http()
+      .post('/admin/login')
+      .send({ email, password: PASSWORD })
+      .expect(200)
     return res.body.data.token ?? res.body.data.accessToken
   }
   /** An admin API token owned by the Super Admin, allowed to update the whole site settings. */
@@ -140,10 +169,10 @@ describe('Who may change the theme', () => {
     locales = ['en']
   ): Promise<string> {
     counter += 1
-    const role = await strapi.db
-      .query('admin::role')
-      .findOne({ where: { code: 'strapi-super-admin' } })
-    const owner = await strapi.service('admin::user').create({
+    const role = (await rowsOf<{ id: number }>('admin::role').findOne({
+      where: { code: 'strapi-super-admin' },
+    }))!
+    const owner = await adminUsers().create({
       email: `theme-owner-${counter}@example.test`,
       password: PASSWORD,
       firstname: 'Token',
@@ -151,7 +180,9 @@ describe('Who may change the theme', () => {
       isActive: true,
       roles: [role.id],
     })
-    const created = await strapi.service('admin::api-token-admin').create(
+    const created = await serviceOf<{
+      create(token: object, owner: object): Promise<{ accessKey: string }>
+    }>('admin::api-token-admin').create(
       {
         kind: 'admin',
         name: `theme-admin-token-${counter}`,
@@ -243,7 +274,7 @@ describe('Who may change the theme', () => {
   beforeEach(async () => {
     resetThemePickerCache()
     await strapi.documents(SITE_UID).update({
-      documentId: (await strapi.db.query(SITE_UID).findOne({ where: { locale: 'en' } })).documentId,
+      documentId: await documentId(),
       locale: 'en',
       data: { theme: PIN } as never,
     })
@@ -408,7 +439,7 @@ describe('Who may change the theme', () => {
         await storeUrl(`http://127.0.0.1:${(frontend.address() as AddressInfo).port}`)
         // The state of every role after a boot: no theme field of the site, the permission only.
         const token = await signInWithNewRole({ themeFields: [], canManage: true })
-        const activated = await http()
+        const activated: Answer<Reply> = await http()
           .post('/micelio/themes/activate')
           .set(as(token))
           .send({ id: OTHER.themeId, version: OTHER.themeVersion })
@@ -416,7 +447,10 @@ describe('Who may change the theme', () => {
         expect(activated.body.data).toMatchObject({ before: PIN, after: OTHER })
         expect((await settings()).theme).toMatchObject(activated.body.data.after)
 
-        const reverted = await http().post('/micelio/themes/revert').set(as(token)).send({})
+        const reverted: Answer<Reply> = await http()
+          .post('/micelio/themes/revert')
+          .set(as(token))
+          .send({})
         expect(reverted.status).toBe(200)
         expect(reverted.body.data).toMatchObject({ before: OTHER, after: PIN })
         expect((await settings()).theme).toMatchObject(reverted.body.data.after)
@@ -468,7 +502,7 @@ describe('Who may change the theme', () => {
       saves.push(['create, another theme', create, OTHER])
 
       for (const [what, save, theme] of saves) {
-        const res = await save()
+        const res: Answer<Reply> = await save()
           .set(as(token))
           // The default site refuses `isDefault: false`, which a new site carries.
           .send({ ...(what.startsWith('update') ? {} : REQUIRED), name: 'Not stored', theme })
@@ -602,8 +636,8 @@ describe('Who may change the theme', () => {
           },
         }))
       }
-      const create = (token: string, data: Record<string, unknown>) =>
-        http()
+      const create = async (token: string, data: Record<string, unknown>): Promise<Answer<Reply>> =>
+        await http()
           .post(`/content-manager/collection-types/${SITE_UID}?locale=fr`)
           .set(as(token))
           .send({ ...REQUIRED, name: 'Site en français', locale: 'fr', documentId: site, ...data })
@@ -611,12 +645,12 @@ describe('Who may change the theme', () => {
       const IN_FR = { locale: 'fr', theme: FULL }
 
       beforeAll(async () => {
-        await strapi.plugin('i18n').service('locales').create({ code: 'fr', name: 'French (fr)' })
+        await i18nLocales().create({ code: 'fr', name: 'French (fr)' })
         defaultSite.id = await documentId()
       })
       afterAll(async () => {
-        const locales = strapi.plugin('i18n').service('locales')
-        await locales.delete({ id: (await locales.findByCode('fr')).id })
+        const locales = i18nLocales()
+        await locales.delete({ id: (await locales.findByCode('fr'))!.id })
       })
       beforeEach(async () => {
         const created = (await strapi.documents(SITE_UID as never).create({
@@ -653,10 +687,10 @@ describe('Who may change the theme', () => {
 
       it('refuses a theme that is not the stored one without the permission, and stores nothing', async () => {
         const token = await signInWithNewRole({ themeFields: ALL_FIELDS, locales: LOCALES })
-        const [row] = (await strapi.db.query(SITE_UID).findMany({
+        const [row] = await rowsOf<{ theme: { id: number } }>(SITE_UID).findMany({
           where: { documentId: site },
           populate: ['theme'],
-        })) as { theme: { id: number } }[]
+        })
         for (const [what, theme] of [
           ['another theme', OTHER],
           ['no theme', null],
@@ -707,8 +741,8 @@ describe('Who may change the theme', () => {
           createThemeFields: [...options.createThemeFields],
           locales: LOCALES,
         })
-      const update = (token: string, data: Record<string, unknown>) =>
-        http()
+      const update = async (token: string, data: Record<string, unknown>): Promise<Answer<Reply>> =>
+        await http()
           .put(`/content-manager/collection-types/${SITE_UID}/${site}`)
           .set(as(token))
           .send({ ...REQUIRED, name: 'Saved site', ...data })
@@ -992,13 +1026,10 @@ describe('Who may change the theme', () => {
 
     it('answers the Super Admin with the registry themes and the update on offer', async () => {
       const token = await signInAs('strapi-super-admin')
-      const res = await http().get(route).set(as(token))
+      const res: Answer<Reply> = await http().get(route).set(as(token))
       expect(res.status).toBe(200)
       expect(res.body.data.indexAvailable).toBe(true)
-      expect(res.body.data.themes.map((theme: { id: string }) => theme.id)).toEqual([
-        'alpha',
-        'beta',
-      ])
+      expect(res.body.data.themes.map((theme) => theme.id)).toEqual(['alpha', 'beta'])
       expect(res.body.data.update.version).toBe('1.1.0')
       expect(res.body.data.status).toBeNull()
     })
@@ -1019,7 +1050,7 @@ describe('Who may change the theme', () => {
       const token = await signInAs('strapi-super-admin')
       process.env.MICELIO_THEME_REGISTRY = '127.0.0.1:1/test/themes'
       try {
-        const res = await http().get(route).set(as(token))
+        const res: Answer<Reply> = await http().get(route).set(as(token))
         expect(res.status).toBe(200)
         expect(res.body.data).toEqual({
           indexAvailable: false,

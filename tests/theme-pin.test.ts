@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from '@jest/globals'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { SITE_UID } from '@micelio/strapi-plugin-core/strapi-server'
+import { rowsOf } from './helpers/typed-reads'
 
 // `site.theme` pins an exact version and digest (micelio-cms#97, ADR 0009): no range, no latest.
 
@@ -10,14 +11,17 @@ describe('The pin of the theme', () => {
   let documentId: string
   const update = (data: Record<string, unknown>) =>
     strapi.documents(SITE_UID).update({ documentId, locale: 'en', data: data as never })
-  const stored = () =>
-    strapi.db.query(SITE_UID).findOne({ where: { locale: 'en' }, populate: ['theme'] }) as Promise<{
-      theme: Record<string, unknown> | null
-    }>
+  const stored = async () =>
+    (await rowsOf<{ theme: Record<string, unknown> | null }>(SITE_UID).findOne({
+      where: { locale: 'en' },
+      populate: ['theme'],
+    }))!
 
   beforeAll(async () => {
     await setupStrapi()
-    documentId = (await strapi.db.query(SITE_UID).findOne({ where: { locale: 'en' } })).documentId
+    documentId = (await rowsOf<{ documentId: string }>(SITE_UID).findOne({
+      where: { locale: 'en' },
+    }))!.documentId
   })
   afterAll(async () => {
     await cleanupStrapi()

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, afterEach } from '@jest/glob
 import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { isUploadFromUrlEnabled, isUploadFromUrlRequest } from '../src/utils/upload-from-url'
+import { adminRoles, adminUsers, type Answer, type ErrorBody } from './helpers/typed-reads'
 
 const ROUTE = '/upload/actions/upload-from-urls'
 
@@ -43,13 +44,13 @@ describe('Media Library import from a URL is an operator opt-in', () => {
 
   // An empty list: when the request gets past the middleware Strapi rejects it
   // before any fetch, so no test reaches the network.
-  const importCall = (path = ROUTE) =>
-    http().post(path).set('Authorization', `Bearer ${jwt}`).send({ urls: [] })
+  const importCall = async (path = ROUTE): Promise<Answer<ErrorBody>> =>
+    await http().post(path).set('Authorization', `Bearer ${jwt}`).send({ urls: [] })
 
   beforeAll(async () => {
     await setupStrapi()
-    const superAdmin = await strapi.service('admin::role').getSuperAdmin()
-    await strapi.service('admin::user').create({
+    const superAdmin = (await adminRoles().getSuperAdmin())!
+    await adminUsers().create({
       email: 'admin@example.test',
       firstname: 'Admin',
       password: 'Password123!',
@@ -57,7 +58,7 @@ describe('Media Library import from a URL is an operator opt-in', () => {
       registrationToken: null,
       roles: [superAdmin.id],
     })
-    const login = await http()
+    const login: Answer<{ data: { token: string } }> = await http()
       .post('/admin/login')
       .send({ email: 'admin@example.test', password: 'Password123!' })
       .expect(200)

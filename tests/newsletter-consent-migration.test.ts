@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, jest } from '@jest/globals'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { reportNewsletterConsent } from '../src/migrations/newsletter-consent'
+import { logText, rowsOf as queryOf } from './helpers/typed-reads'
 
 const UID = 'section.newsletter'
 
@@ -10,7 +11,7 @@ interface Row {
 }
 
 const rowsOf = async (): Promise<Row[]> =>
-  (await strapi.db.query(UID).findMany({ orderBy: { id: 'asc' } })) as Row[]
+  await queryOf<Row>(UID).findMany({ orderBy: { id: 'asc' } })
 
 describe('newsletter consent migration', () => {
   let withoutNull: number
@@ -19,7 +20,7 @@ describe('newsletter consent migration', () => {
 
   beforeAll(async () => {
     await setupStrapi()
-    const query = strapi.db.query(UID)
+    const query = queryOf<Row>(UID)
     withoutNull = (await query.create({ data: { variant: 'inline', title: 'A' } })).id
     withoutEmpty = (await query.create({ data: { variant: 'card', consentText: '' } })).id
     withText = (await query.create({ data: { variant: 'inline', consentText: 'Legal text' } })).id
@@ -40,7 +41,7 @@ describe('newsletter consent migration', () => {
     expect(second).toEqual(first)
     expect(first).not.toContain(withText)
     expect(warn).toHaveBeenCalledTimes(first.length * 2)
-    const messages = warn.mock.calls.map(([message]) => String(message))
+    const messages = warn.mock.calls.map(([message]) => logText(message))
     for (const id of first) {
       expect(messages).toContain(`[newsletter] entry ${id} has no consentText`)
     }

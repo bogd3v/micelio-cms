@@ -4,6 +4,7 @@ import { setupStrapi, cleanupStrapi } from './strapi'
 import { assertShape, routeById as route, unexercisedCallers } from './helpers/response-fields'
 import { seedContent, type SeededContent } from './helpers/response-fields-seed'
 import { RESPONSE_ROUTES } from '../src/constants/response-fields'
+import { pluginService, type Answer } from './helpers/typed-reads'
 
 // ASVS V15.3.1 for the public counters of the fediverse plugin: aggregates
 // only, never who interacted.
@@ -14,8 +15,10 @@ const ACTOR = 'https://remote.example/users/ana'
 
 describe('Response fields of the fediverse counters (ASVS V15.3.1)', () => {
   const saved = { ...process.env }
-  const get = (path: string, query: Record<string, string> = {}) =>
-    request(strapi.server.httpServer).get(path).query(query)
+  const get = async <Body = unknown>(
+    path: string,
+    query: Record<string, string> = {}
+  ): Promise<Answer<Body>> => await request(strapi.server.httpServer).get(path).query(query)
   let seeded: SeededContent
 
   beforeAll(async () => {
@@ -25,7 +28,12 @@ describe('Response fields of the fediverse counters (ASVS V15.3.1)', () => {
     await setupStrapi()
     seeded = await seedContent()
 
-    const interactions = strapi.plugin('fediverse').service('interactions')
+    const interactions = pluginService<{
+      recordInteraction(
+        host: typeof strapi,
+        interaction: { type: 'like' | 'boost'; actorId: string; articleDocumentId: string }
+      ): Promise<unknown>
+    }>('fediverse', 'interactions')
     for (const [type, actorId] of [
       ['like', `${ACTOR}1`],
       ['boost', `${ACTOR}2`],
@@ -55,7 +63,7 @@ describe('Response fields of the fediverse counters (ASVS V15.3.1)', () => {
   })
 
   it('fediverse.stats-batch returns only listed fields and every required one', async () => {
-    const res = await get('/api/fediverse/articles/stats', {
+    const res = await get<Record<string, unknown>>('/api/fediverse/articles/stats', {
       documentIds: `${seeded.articleDocumentId},${seeded.secondArticleDocumentId}`,
     })
     expect(res.status).toBe(200)
@@ -70,7 +78,7 @@ describe('Response fields of the fediverse counters (ASVS V15.3.1)', () => {
   })
 
   it('fediverse.ranking returns only listed fields and every required one', async () => {
-    const res = await get('/api/fediverse/articles/ranking')
+    const res = await get<{ data: unknown[] }>('/api/fediverse/articles/ranking')
     expect(res.status).toBe(200)
     expect(res.body.data.length).toBeGreaterThan(0)
     assertShape(route('fediverse.ranking'), 'public', [res.body])

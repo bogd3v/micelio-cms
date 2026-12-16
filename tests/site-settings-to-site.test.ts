@@ -13,6 +13,7 @@ import {
   type SeededSettings,
 } from './helpers/site-settings-seed'
 import { elementAt } from './helpers/elements'
+import { locales as i18nLocales, logText, rowsOf } from './helpers/typed-reads'
 
 // Boot step of #415 (ADR-0017, D3): the single type's attributes are copied into the default site,
 // per locale, once. The readers still read the single type.
@@ -135,10 +136,7 @@ describe('Site settings copied into the default site', () => {
   })
 
   it('every attribute of site-setting has a counterpart on the site or a recorded reason', () => {
-    const site = strapi.contentType(SITE_UID as UID.ContentType).attributes as Record<
-      string,
-      unknown
-    >
+    const site = strapi.contentType(SITE_UID).attributes as Record<string, unknown>
     const singleType = Object.keys(siteSettingSchema.attributes)
     expect(strapi.contentType(SITE_SETTING_UID as UID.ContentType).attributes).toBeDefined()
 
@@ -164,13 +162,13 @@ describe('Site settings copied into the default site', () => {
   it('keeps a value the site holds when it has no row in the default locale', async () => {
     await resetDefaultSite()
     const site = await readSite('en')
-    const sites = strapi.documents(SITE_UID as UID.ContentType)
+    const sites = strapi.documents(SITE_UID)
     await sites.update({
       documentId: site?.documentId as string,
       locale: 'en',
       data: { timezone: 'Europe/Madrid' } as never,
     })
-    const locales = strapi.plugin('i18n').service('locales')
+    const locales = i18nLocales()
     await locales.setDefaultLocale({ code: 'es' })
     try {
       await copySiteSettingsToSite(strapi)
@@ -178,19 +176,16 @@ describe('Site settings copied into the default site', () => {
       await locales.setDefaultLocale({ code: 'en' })
     }
 
-    expect(
-      (await strapi.db.query(SITE_UID).findOne({ where: { isDefault: true, locale: 'en' } }))
-        .timezone
-    ).toBe('Europe/Madrid')
+    const stored = await rowsOf<{ timezone: string }>(SITE_UID).findOne({
+      where: { isDefault: true, locale: 'en' },
+    })
+    expect(stored!.timezone).toBe('Europe/Madrid')
   })
 
   it('logs and leaves the marker unset when the site lacks an attribute of the single type', async () => {
     await strapi.store.delete(COPY_MARKER)
     const error = jest.spyOn(strapi.log, 'error').mockImplementation(() => strapi.log)
-    const attributes = strapi.contentType(SITE_UID as UID.ContentType).attributes as Record<
-      string,
-      unknown
-    >
+    const attributes = strapi.contentType(SITE_UID).attributes as Record<string, unknown>
     const saved = attributes.timezone
     delete attributes.timezone
     try {
@@ -217,7 +212,7 @@ describe('Site settings copied into the default site', () => {
       expect(report?.written).toContain('en.name')
       expect(await strapi.store.get(COPY_MARKER)).toBeNull()
       expect(error).toHaveBeenCalledWith(expect.stringContaining('en.timezone'))
-      expect(error.mock.calls.flat().join(' ')).not.toContain('not a zone')
+      expect(error.mock.calls.flat().map(logText).join(' ')).not.toContain('not a zone')
       expect((await readSite('en'))?.name).toBe('Acme Garden')
     } finally {
       error.mockRestore()

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from '@jest/globals'
 import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { asClient, restoreRateLimitEnv, setRateLimitEnv } from './helpers/rate-limit-env'
+import type { Answer } from './helpers/typed-reads'
 
 const INBOX = '/fediverse/user/devbog/inbox'
 
@@ -21,7 +22,10 @@ describe('Rate limiting off (the default under NODE_ENV=test)', () => {
 
     // Runs after every Strapi middleware: shows the address the app works with.
     strapi.server.use(async (ctx, next) => {
-      if (ctx.path !== '/probe-ip') return next()
+      if (ctx.path !== '/probe-ip') {
+        await next()
+        return
+      }
       ctx.body = { ip: ctx.request.ip }
     })
   })
@@ -75,11 +79,12 @@ describe('Rate limiting off (the default under NODE_ENV=test)', () => {
   })
 
   it('still resolves the client address from TRUST_PROXY (private by default)', async () => {
-    const trusted = await api()
+    const trusted: Answer<{ ip: string }> = await api()
       .get('/probe-ip')
       .set({ 'X-Forwarded-For': '1.1.1.1, 203.0.113.9, 198.51.100.7' })
     // Rightmost untrusted entry, not Koa's leftmost.
     expect(trusted.body.ip).toBe('198.51.100.7')
-    expect((await api().get('/probe-ip')).body.ip).toBe('127.0.0.1')
+    const peer: Answer<{ ip: string }> = await api().get('/probe-ip')
+    expect(peer.body.ip).toBe('127.0.0.1')
   })
 })

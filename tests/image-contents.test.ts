@@ -7,12 +7,7 @@ import serverConfig from '../config/server'
 const read = (file: string) => readFileSync(join(__dirname, '..', file), 'utf8')
 
 /** `server.transfer.remote.enabled` as Strapi reads it (`@strapi/admin` data-transfer middleware). */
-const remoteTransferEnabled = (): unknown =>
-  (
-    serverConfig({ env } as unknown as Parameters<typeof serverConfig>[0]) as {
-      transfer?: { remote?: { enabled?: unknown } }
-    }
-  ).transfer?.remote?.enabled
+const remoteTransferEnabled = (): unknown => serverConfig({ env }).transfer?.remote?.enabled
 
 describe('Remote data transfer', () => {
   const saved = process.env.STRAPI_REMOTE_TRANSFER_ENABLED

@@ -4,6 +4,8 @@ import { setupStrapi, cleanupStrapi } from './strapi'
 import { defaultSiteRelation } from '../src/utils/default-site'
 import { migrateRichTextToProse } from '../src/migrations/prose'
 import { plantRetiredRichText } from './helpers/retired-rich-text'
+import { elementAt } from './helpers/elements'
+import type { Answer } from './helpers/typed-reads'
 
 // `shared.rich-text` is allowed in the sections of a page next to `section.rich-text` (#445, first
 // pull request): the same Markdown block as an article's, stored and returned in order.
@@ -63,14 +65,16 @@ describe('shared.rich-text in the sections of a page', () => {
   it('the content API returns a shared.rich-text section of a page with its body', async () => {
     await create('prose-api', [{ __component: 'shared.rich-text', body: 'Body **in** a page' }])
 
-    const response = await request(strapi.server.httpServer)
+    const response: Answer<{ data: { sections: unknown }[] }> = await request(
+      strapi.server.httpServer
+    )
       .get(
         '/api/pages?filters[slug][$eq]=prose-api&populate[sections][on][shared.rich-text][populate]=*&locale=en'
       )
       .set('Authorization', `Bearer ${FRONTEND_KEY}`)
 
     expect(response.status).toBe(200)
-    expect(response.body.data[0].sections).toMatchObject([
+    expect(elementAt(response.body.data, 0).sections).toMatchObject([
       { __component: 'shared.rich-text', body: 'Body **in** a page' },
     ])
   })
@@ -103,7 +107,9 @@ describe('shared.rich-text in the sections of a page', () => {
     await plantRetiredRichText(documentId, 0, { body: 'Moved **text**', tone: 'accent' })
     await migrateRichTextToProse(strapi)
 
-    const response = await request(strapi.server.httpServer)
+    const response: Answer<{ data: { sections: unknown }[] }> = await request(
+      strapi.server.httpServer
+    )
       .get(
         '/api/pages?filters[slug][$eq]=prose-populate&locale=en' +
           '&populate[sections][on][section.rich-text][populate]=*' +
@@ -112,7 +118,7 @@ describe('shared.rich-text in the sections of a page', () => {
       .set('Authorization', `Bearer ${FRONTEND_KEY}`)
 
     expect(response.status).toBe(200)
-    expect(response.body.data[0].sections).toEqual([
+    expect(elementAt(response.body.data, 0).sections).toEqual([
       expect.objectContaining({ __component: 'shared.rich-text', body: 'Moved **text**' }),
     ])
   })

@@ -6,6 +6,7 @@ import { grantPublicTagPermissions } from '../src/migrations/public-tag-permissi
 import type { ApiDocument } from './helpers/api-types'
 import { defaultSiteRelation } from '../src/utils/default-site'
 import { present } from './helpers/elements'
+import { locales as i18nLocales, rowsOf, type Answer } from './helpers/typed-reads'
 
 const ARTICLE_UID = 'api::article.article'
 const TAG_UID = 'plugin::micelio.tag'
@@ -43,7 +44,7 @@ describe('Tags', () => {
   beforeAll(async () => {
     await setupStrapi()
     await setPublicPermissions('article', ['find', 'findOne'])
-    const locales = strapi.plugin('i18n').service('locales')
+    const locales = i18nLocales()
     if (!(await locales.findByCode('es'))) {
       await locales.create({ code: 'es', name: 'Spanish (es)' })
     }
@@ -76,7 +77,9 @@ describe('Tags', () => {
 
   it('grants the public role read access to tags on bootstrap, once', async () => {
     const role = await getPublicRole()
-    const actions = await strapi.db.query('plugin::users-permissions.permission').findMany({
+    const actions = await rowsOf<{ action: string }>(
+      'plugin::users-permissions.permission'
+    ).findMany({
       where: { role: role.id, action: { $startsWith: 'plugin::micelio.tag.' } },
     })
     expect(actions.map((permission) => permission.action).sort()).toEqual([
@@ -87,16 +90,14 @@ describe('Tags', () => {
   })
 
   it('filters articles by tag slug and populates their tags', async () => {
-    const res = await get('/api/articles', {
+    const res: Answer<{ data: TaggedArticle[] }> = await get('/api/articles', {
       'filters[tags][slug][$eq]': 'vue',
       'populate[tags][fields][0]': 'name',
       'populate[tags][fields][1]': 'slug',
       locale: 'es',
     }).expect(200)
 
-    const byId = Object.fromEntries(
-      (res.body.data as TaggedArticle[]).map((entry) => [entry.documentId, entry])
-    )
+    const byId = Object.fromEntries(res.body.data.map((entry) => [entry.documentId, entry]))
     expect(Object.keys(byId).sort()).toEqual([articles.vue, articles.both].sort())
     expect(present(byId[articles.vue], 'vue article').tags).toEqual([
       expect.objectContaining({ name: 'Vue', slug: 'vue' }),
@@ -109,7 +110,7 @@ describe('Tags', () => {
   })
 
   it('lists the tags of a locale with only their published articles', async () => {
-    const res = await get('/api/tags', {
+    const res: Answer<{ data: TagWithArticles[] }> = await get('/api/tags', {
       locale: 'es',
       'fields[0]': 'name',
       'fields[1]': 'slug',
@@ -118,9 +119,7 @@ describe('Tags', () => {
       'populate[articles][filters][locale][$eq]': 'es',
     }).expect(200)
 
-    const bySlug = Object.fromEntries(
-      (res.body.data as TagWithArticles[]).map((tag) => [tag.slug, tag])
-    )
+    const bySlug = Object.fromEntries(res.body.data.map((tag) => [tag.slug, tag]))
     expect(Object.keys(bySlug).sort()).toEqual(['privacidad', 'vue'])
     expect(present(bySlug.vue, 'vue tag').name).toBe('Vue')
     expect(
@@ -134,7 +133,7 @@ describe('Tags', () => {
   })
 
   it('keeps the slug in every locale', async () => {
-    const res = await get('/api/tags', { locale: 'en' }).expect(200)
-    expect((res.body.data as Tag[]).map((tag) => tag.slug)).toEqual(['vue'])
+    const res: Answer<{ data: Tag[] }> = await get('/api/tags', { locale: 'en' }).expect(200)
+    expect(res.body.data.map((tag) => tag.slug)).toEqual(['vue'])
   })
 })

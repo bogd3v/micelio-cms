@@ -18,6 +18,7 @@ import { getRateLimitRuntime } from '../src/utils/rate-limit/runtime'
 import type { SecurityLogHost } from '../src/types/security-events'
 import { hashIdentifier, securityLogSecret } from '../src/utils/security-log'
 import { elementAt } from './helpers/elements'
+import { apiTokens, logText, type Answer, type ErrorBody } from './helpers/typed-reads'
 
 const SECRET = 'forwarder-secret-0123456789-abcdefghij'
 const COMMENT_PATH = '/api/comments/api::article.article:rate-limit-events'
@@ -47,10 +48,10 @@ describe('Rate limiting: security events', () => {
   const spy = () => jest.spyOn(strapi.log, 'warn')
   const lines = (warn: ReturnType<typeof spy>, event: string) =>
     warn.mock.calls.filter(
-      (call) => String(call[0]) === `security: ${event}` && metaOf(call).suppressed === undefined
+      (call) => logText(call[0]) === `security: ${event}` && metaOf(call).suppressed === undefined
     )
-  const postComment = (ip: string) =>
-    http().post(COMMENT_PATH).set(asClient(ip)).send({ content: 'hi' })
+  const postComment = async (ip: string): Promise<Answer<ErrorBody>> =>
+    await http().post(COMMENT_PATH).set(asClient(ip)).send({ content: 'hi' })
 
   beforeAll(async () => {
     setRateLimitEnv({
@@ -69,11 +70,8 @@ describe('Rate limiting: security events', () => {
     process.env.FRONTEND_URL = 'https://rate-limit.test'
     await setupStrapi()
     strapi.plugin('email').service('email').send = async () => undefined
-    accessKey = (
-      await strapi
-        .service('admin::api-token')
-        .create({ name: 'events', type: 'read-only', lifespan: null })
-    ).accessKey
+    accessKey = (await apiTokens().create({ name: 'events', type: 'read-only', lifespan: null }))
+      .accessKey
   })
 
   afterAll(async () => {

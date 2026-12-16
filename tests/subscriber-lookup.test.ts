@@ -6,6 +6,7 @@ import { setPublicPermissions } from './helpers/permissions'
 import { hashSubscriberTokens } from '../src/migrations/hash-subscriber-tokens'
 import { revokeSubscriberPermissions } from '../src/migrations/subscriber-permissions'
 import { LOOKUP_MAX_LENGTH } from '../src/api/subscriber/constants'
+import type { Answer } from './helpers/typed-reads'
 
 // POST /api/subscribers/lookup finds a subscriber by a request body, so the
 // email or token never travels in a URL (bogd3v/micelio#542, ASVS V14.2.1).
@@ -22,8 +23,12 @@ describe('Subscriber lookup by request body', () => {
   const frontend = { Authorization: `Bearer ${FRONTEND_KEY}` }
   const build = { Authorization: `Bearer ${BUILD_KEY}` }
   const http = () => request(strapi.server.httpServer)
-  const lookup = (body: unknown, headers: Record<string, string> = frontend) =>
-    http()
+  /** The answer of the route: `data` is the subscriber, or `null` when none matches. */
+  const lookup = async (
+    body: unknown,
+    headers: Record<string, string> = frontend
+  ): Promise<Answer<{ data: Record<string, unknown>; error?: unknown }>> =>
+    await http()
       .post(LOOKUP_PATH)
       .set(headers)
       .send(body as object)

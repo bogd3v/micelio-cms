@@ -208,7 +208,7 @@ async function cleanupStrapi({ keepDatabase = false }: { keepDatabase?: boolean 
     return
   }
 
-  await instance.server.httpServer.close()
+  instance.server.httpServer.close()
 
   const dbConnection = instance.db?.connection
   await waitForPoolIdle(dbConnection)

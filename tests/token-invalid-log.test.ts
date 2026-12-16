@@ -12,6 +12,16 @@ import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { getRole } from './helpers/permissions'
 import { elementAt } from './helpers/elements'
+import {
+  adminRoles,
+  adminUsers,
+  apiTokens,
+  jwt,
+  rowsOf,
+  users,
+  type Answer,
+  type ErrorBody,
+} from './helpers/typed-reads'
 
 const PASSWORD = 'Sup3r-secret'
 const ADMIN_PASSWORD = 'Password123!'
@@ -27,7 +37,7 @@ describe('Refused token events (ASVS V16.3.1)', () => {
   /** Every info and warn call of the current test, serialised, for the leak check. */
   let seen: string[] = []
   let lines: Line[] = []
-  const spies: Array<ReturnType<typeof jest.spyOn>> = []
+  const spies: Array<{ mockRestore(): void }> = []
 
   const http = () => request(strapi.server.httpServer)
   const securityLines = () => lines.filter((l) => l.message.startsWith('security: auth.'))
@@ -37,25 +47,21 @@ describe('Refused token events (ASVS V16.3.1)', () => {
     return elementAt(securityLines(), 0)
   }
   const bearer = (token: string) => ({ Authorization: `Bearer ${token}` })
-  const jwtFor = (user: { id: number }) =>
-    strapi.plugin('users-permissions').service('jwt').issue({ id: user.id })
+  const jwtFor = (user: { id: number }) => jwt().issue({ id: user.id })
   const createUser = async (username: string) => {
     const role = await getRole('authenticated')
-    return strapi
-      .plugin('users-permissions')
-      .service('user')
-      .add({
-        username,
-        email: `${username}@example.com`,
-        password: PASSWORD,
-        provider: 'local',
-        confirmed: true,
-        role: role.id,
-      })
+    return users().add({
+      username,
+      email: `${username}@example.com`,
+      password: PASSWORD,
+      provider: 'local',
+      confirmed: true,
+      role: role.id,
+    })
   }
   const createAdmin = async (name: string) => {
-    const superAdmin = await strapi.service('admin::role').getSuperAdmin()
-    return strapi.service('admin::user').create({
+    const superAdmin = (await adminRoles().getSuperAdmin())!
+    return adminUsers().create({
       email: `${name}@example.com`,
       firstname: name,
       password: ADMIN_PASSWORD,
@@ -141,7 +147,7 @@ describe('Refused token events (ASVS V16.3.1)', () => {
   it('logs a JWT revoked by a later password change', async () => {
     const user = await createUser('revoked')
     const jwt = jwtFor(user)
-    await strapi.db.query(USER_UID).update({
+    await rowsOf(USER_UID).update({
       where: { id: user.id },
       data: { passwordChangedAt: new Date(Date.now() + 10_000) },
     })
@@ -191,9 +197,12 @@ describe('Refused token events (ASVS V16.3.1)', () => {
   })
 
   it('does not log a valid Content API token that a route refuses for lack of a user', async () => {
-    const created = await strapi
-      .service('admin::api-token')
-      .create({ name: 'full', description: '', type: 'full-access', lifespan: null })
+    const created = await apiTokens().create({
+      name: 'full',
+      description: '',
+      type: 'full-access',
+      lifespan: null,
+    })
     const token = bearer(created.accessKey)
 
     const me = await http().get('/api/users/me').set(token)
@@ -204,7 +213,7 @@ describe('Refused token events (ASVS V16.3.1)', () => {
   })
 
   it('does not log a refresh call that carries a stale bearer and no cookie', async () => {
-    const res = await http().post('/admin/access-token').set(garbage)
+    const res: Answer<ErrorBody> = await http().post('/admin/access-token').set(garbage)
     expect(res.status).toBe(401)
     expect(res.body.error.message).toBe('Missing refresh token')
     expect(securityLines()).toHaveLength(0)

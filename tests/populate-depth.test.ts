@@ -4,6 +4,7 @@ import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { setRolePermissions } from './helpers/permissions'
 import { filtersDepth, populateDepth, sortDepth } from '../src/utils/populate-depth'
+import type { Answer, ErrorBody } from './helpers/typed-reads'
 
 /** `<zone>.on[<block>]` followed by `populate` through `path`, ending with `true`. */
 const fragment = (zone: string, block: string, path: string[]) => ({
@@ -99,8 +100,8 @@ describe('populateDepth', () => {
 })
 
 describe('Populate depth on the content API', () => {
-  const get = (populate: unknown) =>
-    request(strapi.server.httpServer).get(`/api/articles?${qs.stringify({ populate })}`)
+  const get = async (populate: unknown): Promise<Answer<ErrorBody>> =>
+    await request(strapi.server.httpServer).get(`/api/articles?${qs.stringify({ populate })}`)
 
   beforeAll(async () => {
     await setupStrapi()
@@ -155,8 +156,8 @@ describe('Populate depth on the content API', () => {
 
   it('answers 400 to a relation of a block followed through back-relations past the limit', async () => {
     await setRolePermissions('public', 'page', ['find', 'findOne'])
-    const pages = (path: string[]) =>
-      request(strapi.server.httpServer).get(
+    const pages = async (path: string[]): Promise<Answer<ErrorBody>> =>
+      await request(strapi.server.httpServer).get(
         `/api/pages?${qs.stringify({ populate: fragment('sections', 'section.post-list', path) })}`
       )
     // `sections` is no level; `category.articles.category.articles` below the block is 4.
@@ -209,8 +210,8 @@ describe('sortDepth', () => {
 })
 
 describe('Filters and sort depth on the content API', () => {
-  const get = (query: unknown) =>
-    request(strapi.server.httpServer).get(`/api/articles?${qs.stringify(query)}`)
+  const get = async (query: unknown): Promise<Answer<ErrorBody>> =>
+    await request(strapi.server.httpServer).get(`/api/articles?${qs.stringify(query)}`)
 
   beforeAll(async () => {
     await setupStrapi()

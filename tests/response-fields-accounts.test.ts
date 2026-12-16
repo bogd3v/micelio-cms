@@ -11,6 +11,7 @@ import {
   type SeededContent,
 } from './helpers/response-fields-seed'
 import { RESPONSE_ROUTES } from '../src/constants/response-fields'
+import { reloadPermissions, rowsOf, type Answer } from './helpers/typed-reads'
 
 // ASVS V15.3.1 for the comments plugin, the signed-in user and the newsletter
 // subscribers (see the other response-fields suites for the rest).
@@ -57,15 +58,15 @@ describe('Response fields of comments, the signed-in user and subscribers (ASVS 
     seeded = await seedContent()
     relation = `${ARTICLE_UID}:${seeded.articleDocumentId}`
 
-    const publicRole = await strapi
-      .query('plugin::users-permissions.role')
-      .findOne({ where: { type: 'public' } })
+    const publicRole = (await rowsOf<{ id: number }>('plugin::users-permissions.role').findOne({
+      where: { type: 'public' },
+    }))!
     for (const action of PUBLIC_ACTIONS) {
       await strapi.query('plugin::users-permissions.permission').create({
         data: { action: `plugin::comments.client.${action}`, role: publicRole.id },
       })
     }
-    await strapi.service('plugin::users-permissions.users-permissions').initialize()
+    await reloadPermissions()
 
     const reader = await signIn('reader', 'authenticated')
     readerJwt = reader.jwt
@@ -140,7 +141,7 @@ describe('Response fields of comments, the signed-in user and subscribers (ASVS 
   })
 
   describe.each([
-    ['public', () => ({}) as Record<string, string>],
+    ['public', (): Record<string, string> => ({})],
     ['frontend', () => frontend],
   ] as const)('comments as the %s caller', (caller, headers) => {
     it('comments.flat returns only listed fields and every required one', async () => {
@@ -170,19 +171,19 @@ describe('Response fields of comments, the signed-in user and subscribers (ASVS 
 
   it('threadOf is { id } or null on the flat list, for both callers', async () => {
     for (const headers of [{}, frontend] as Record<string, string>[]) {
-      const res = await http().get(`/api/comments/${relation}/flat`).set(headers)
-      const replies = (res.body.data as { threadOf?: unknown }[]).filter((c) => c.threadOf)
+      const res: Answer<{ data: { content: string; threadOf?: unknown }[] }> = await http()
+        .get(`/api/comments/${relation}/flat`)
+        .set(headers)
+      const replies = res.body.data.filter((c) => c.threadOf)
       expect(replies.length).toBeGreaterThanOrEqual(2)
       for (const reply of replies) expect(Object.keys(reply.threadOf as object)).toEqual(['id'])
-      const answers = (res.body.data as { content: string; threadOf?: unknown }[]).filter((c) =>
-        c.content.startsWith('An answer to a pending')
-      )
+      const answers = res.body.data.filter((c) => c.content.startsWith('An answer to a pending'))
       for (const answer of answers) expect(answer.threadOf).toBeNull()
     }
   })
 
   it('comments.post returns only listed fields and every required one', async () => {
-    const res = await http()
+    const res: Answer<{ threadOf: unknown }> = await http()
       .post(`/api/comments/${relation}`)
       .set(frontend)
       .send({
@@ -252,7 +253,7 @@ describe('Response fields of comments, the signed-in user and subscribers (ASVS 
 
   describe('subscribers', () => {
     it('subscribers.find, create and update return only listed fields', async () => {
-      const found = await http()
+      const found: Answer<{ data: unknown[] }> = await http()
         .get('/api/subscribers')
         .query({ filters: { email: { $eq: SEEDED.subscriberEmail } }, pagination: { pageSize: 1 } })
         .set(frontend)
@@ -260,7 +261,7 @@ describe('Response fields of comments, the signed-in user and subscribers (ASVS 
       expect(found.body.data).toHaveLength(1)
       assertShape(route('subscribers.find'), 'frontend', [found.body])
 
-      const looked = await http()
+      const looked: Answer<{ data: unknown }> = await http()
         .post('/api/subscribers/lookup')
         .send({ field: 'email', value: SEEDED.subscriberEmail })
         .set(frontend)
@@ -268,7 +269,7 @@ describe('Response fields of comments, the signed-in user and subscribers (ASVS 
       expect(looked.body.data).not.toBeNull()
       assertShape(route('subscribers.lookup'), 'frontend', [looked.body])
 
-      const created = await http()
+      const created: Answer<{ data: { documentId: string } }> = await http()
         .post('/api/subscribers')
         .set(frontend)
         .send({

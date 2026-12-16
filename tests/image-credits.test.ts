@@ -7,6 +7,7 @@ import { plantSlider } from './helpers/retired-gallery'
 import { defaultSiteRelation } from '../src/utils/default-site'
 import type { Modules } from '@strapi/strapi'
 import { elementAt } from './helpers/elements'
+import { adminComponents, rowsOf, type Answer } from './helpers/typed-reads'
 
 const ARTICLE_UID = 'api::article.article'
 const ABOUT_UID = 'api::about.about'
@@ -46,7 +47,7 @@ const ownWork: CreditInput = {
 }
 
 async function createImage(name: string): Promise<{ id: number }> {
-  return strapi.db.query('plugin::upload.file').create({
+  return rowsOf<{ id: number }>('plugin::upload.file').create({
     data: {
       name,
       hash: name.replace(/\W/g, '_'),
@@ -105,7 +106,7 @@ describe('Image captions and credits', () => {
     })
     await strapi.documents(ARTICLE_UID).publish({ documentId: draft.documentId })
 
-    const res = await request(strapi.server.httpServer)
+    const res: Answer<{ data: ApiArticle[] }> = await request(strapi.server.httpServer)
       .get('/api/articles')
       .query({
         filters: { slug: { $eq: 'figures' } },
@@ -124,7 +125,7 @@ describe('Image captions and credits', () => {
       })
       .expect(200)
 
-    const article = elementAt(res.body.data as ApiArticle[], 0)
+    const article = elementAt(res.body.data, 0)
     expect(article.cover.url).toBe('/uploads/sumapaz.png')
     expect(article.coverCredit).toMatchObject(ccBySa)
 
@@ -294,8 +295,8 @@ describe('Image captions and credits', () => {
   })
 
   it('marks the legacy slider files as obsolete in the admin', async () => {
-    const components = strapi.plugin('content-manager').service('components')
-    const { metadatas } = await components.findConfiguration(
+    const components = adminComponents()
+    const { metadatas } = await components.findConfiguration<'files'>(
       components.findComponent('shared.slider')
     )
     expect(metadatas.files.edit.description).toMatch(/Obsoleto/)

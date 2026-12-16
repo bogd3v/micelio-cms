@@ -4,6 +4,7 @@ import { setupStrapi, cleanupStrapi } from './strapi'
 import { setPublicPermissions } from './helpers/permissions'
 import { revokeSubscriberPermissions } from '../src/migrations/subscriber-permissions'
 import { elementAt } from './helpers/elements'
+import { apiTokens, type Answer } from './helpers/typed-reads'
 
 // The frontend server owns the newsletter flow (front #193): it stores the
 // confirmation and unsubscribe tokens with its API token and later finds the
@@ -15,16 +16,21 @@ describe('Subscribers', () => {
   const http = () => request(strapi.server.httpServer)
 
   async function find(filters: Record<string, unknown>): Promise<{ documentId: string }[]> {
-    const res = await http().get('/api/subscribers').query({ filters }).set(auth)
+    const res: Answer<{ data: { documentId: string }[] }> = await http()
+      .get('/api/subscribers')
+      .query({ filters })
+      .set(auth)
     expect(res.status).toBe(200)
     return res.body.data
   }
 
   beforeAll(async () => {
     await setupStrapi()
-    const { accessKey } = await strapi
-      .service('admin::api-token')
-      .create({ name: 'frontend', type: 'full-access', lifespan: null })
+    const { accessKey } = await apiTokens().create({
+      name: 'frontend',
+      type: 'full-access',
+      lifespan: null,
+    })
     auth = { Authorization: `Bearer ${accessKey}` }
   })
 
@@ -33,7 +39,7 @@ describe('Subscribers', () => {
   })
 
   it('stores the tokens and the language sent by the frontend, without drafts', async () => {
-    const created = await http()
+    const created: Answer<{ data: Record<string, unknown> }> = await http()
       .post('/api/subscribers')
       .set(auth)
       .send({
@@ -64,7 +70,7 @@ describe('Subscribers', () => {
   it('confirms and deletes a subscriber', async () => {
     const subscriber = elementAt(await find({ unsubscribeToken: { $eq: 'unsubscribe-token' } }), 0)
 
-    const confirmed = await http()
+    const confirmed: Answer<{ data: Record<string, unknown> }> = await http()
       .put(`/api/subscribers/${subscriber.documentId}`)
       .set(auth)
       .send({ data: { confirmed: true, confirmationToken: null } })
@@ -77,7 +83,7 @@ describe('Subscribers', () => {
   })
 
   it('defaults to English and unconfirmed', async () => {
-    const created = await http()
+    const created: Answer<{ data: Record<string, unknown> }> = await http()
       .post('/api/subscribers')
       .set(auth)
       .send({ data: { email: 'bo@example.com' } })

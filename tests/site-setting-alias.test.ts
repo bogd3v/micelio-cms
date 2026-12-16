@@ -3,6 +3,7 @@ import request from 'supertest'
 import { SITE_UID } from '@micelio/strapi-plugin-core/strapi-server'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import recorded from './fixtures/site-setting-0.6.0.json'
+import { adminUsers, apiTokens, rowsOf, type AdminLogin, type Answer } from './helpers/typed-reads'
 
 // `GET /api/site-setting` answers from the default site (ADR-0017, D6) so the frontend of 0.6 keeps
 // working: the same shape as the single type gave, compared with answers recorded from the 0.6.0
@@ -47,7 +48,7 @@ describe('GET /api/site-setting answers from the default site', () => {
       findFirst(params?: object): Promise<{ documentId: string } | null>
       update(params: object): Promise<unknown>
     }
-  const singleType = () => strapi.db.query(SITE_SETTING)
+  const singleType = () => rowsOf<{ name: string }>(SITE_SETTING)
 
   beforeAll(async () => {
     // The environment the answers were recorded in.
@@ -80,10 +81,7 @@ describe('GET /api/site-setting answers from the default site', () => {
       // The populate was recorded as a query string: send it as it was.
       const url =
         '/api/site-setting?' +
-        [
-          query.locale ? `locale=${query.locale}` : '',
-          'populate' in query ? (query.populate as string) : '',
-        ]
+        [query.locale ? `locale=${query.locale}` : '', 'populate' in query ? query.populate : '']
           .filter(Boolean)
           .join('&')
       const res = await http().get(url).set(frontend)
@@ -97,7 +95,7 @@ describe('GET /api/site-setting answers from the default site', () => {
   })
 
   it('leaves out what only a site has', async () => {
-    const res = await http().get('/api/site-setting').set(frontend)
+    const res: Answer<{ data: object }> = await http().get('/api/site-setting').set(frontend)
 
     for (const name of ['slug', 'hosts', 'isDefault', 'editorialPolicy', 'localizations']) {
       expect(res.body.data).not.toHaveProperty(name)
@@ -113,7 +111,10 @@ describe('GET /api/site-setting answers from the default site', () => {
       data: { name: 'Renamed on the site' },
     })
 
-    const res = await http().get('/api/site-setting').query({ locale: 'en' }).set(frontend)
+    const res: Answer<{ data: { name: string; documentId: string } }> = await http()
+      .get('/api/site-setting')
+      .query({ locale: 'en' })
+      .set(frontend)
 
     expect(res.body.data.name).toBe('Renamed on the site')
     expect(res.body.data.documentId).toBe(before!.documentId)
@@ -121,13 +122,20 @@ describe('GET /api/site-setting answers from the default site', () => {
   })
 
   it('a write to the single type is refused', async () => {
-    const { accessKey } = await strapi
-      .service('admin::api-token')
-      .create({ name: 'full-access', type: 'full-access', lifespan: null })
+    const { accessKey } = await apiTokens().create({
+      name: 'full-access',
+      type: 'full-access',
+      lifespan: null,
+    })
     const full = { Authorization: `Bearer ${accessKey}` }
     const nameOf = async () =>
       (await singleType().findOne({ where: { locale: 'en' }, select: ['name'] }))?.name ?? null
-    const siteName = async () => (await http().get('/api/site-setting').set(full)).body.data.name
+    const siteName = async () => {
+      const res: Answer<{ data: { name: string } }> = await http()
+        .get('/api/site-setting')
+        .set(full)
+      return res.body.data.name
+    }
     const before = { single: await nameOf(), site: await siteName() }
 
     const attempts = [
@@ -144,10 +152,10 @@ describe('GET /api/site-setting answers from the default site', () => {
     expect(attempts.map((res) => res.status)).toEqual([405, 405, 405])
 
     // The Content Manager is the other way in: the type is hidden there and refuses the write too.
-    const role = await strapi.db
-      .query('admin::role')
-      .findOne({ where: { code: 'strapi-super-admin' } })
-    await strapi.service('admin::user').create({
+    const role = (await rowsOf<{ id: number }>('admin::role').findOne({
+      where: { code: 'strapi-super-admin' },
+    }))!
+    await adminUsers().create({
       email: 'alias-writer@example.test',
       password: PASSWORD,
       firstname: 'Alias',
@@ -155,7 +163,7 @@ describe('GET /api/site-setting answers from the default site', () => {
       isActive: true,
       roles: [role.id],
     })
-    const login = await http()
+    const login: Answer<AdminLogin> = await http()
       .post('/admin/login')
       .send({ email: 'alias-writer@example.test', password: PASSWORD })
       .expect(200)

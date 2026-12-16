@@ -2,11 +2,19 @@ import { describe, it, expect, beforeAll, afterAll, jest } from '@jest/globals'
 import request from 'supertest'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import { hashIdentifier, securityLogSecret } from '../src/utils/security-log'
+import {
+  adminRoles,
+  adminUsers,
+  jwt as jwtService,
+  rowsOf,
+  type AdminLogin,
+  type Answer,
+} from './helpers/typed-reads'
 
 describe('Request log', () => {
   let lines: string[]
   let metas: Array<Record<string, unknown> | undefined>
-  let spy: ReturnType<typeof jest.spyOn>
+  let spy: { mockRestore(): void }
 
   beforeAll(async () => {
     await setupStrapi()
@@ -56,7 +64,7 @@ describe('Request log', () => {
         .set('X-Forwarded-For', '203.0.113.9')
       const { meta } = lineOf('/api/articles')
       expect(meta?.requestId).toMatch(UUID)
-      const secret = securityLogSecret(strapi as never)
+      const secret = securityLogSecret(strapi)
       expect(meta?.client).toBe(hashIdentifier(PEER_IP, secret))
       expect(meta).not.toHaveProperty('actor')
       expect(meta).not.toHaveProperty('actorKind')
@@ -79,10 +87,10 @@ describe('Request log', () => {
     })
 
     it('names the numeric id of an authenticated reader, and no token or email', async () => {
-      const role = await strapi.db
-        .query('plugin::users-permissions.role')
-        .findOne({ where: { type: 'authenticated' } })
-      const user = await strapi.db.query('plugin::users-permissions.user').create({
+      const role = (await rowsOf<{ id: number }>('plugin::users-permissions.role').findOne({
+        where: { type: 'authenticated' },
+      }))!
+      const user = await rowsOf<{ id: number }>('plugin::users-permissions.user').create({
         data: {
           username: 'ctx-reader',
           email: 'ctx-reader@example.com',
@@ -92,7 +100,7 @@ describe('Request log', () => {
           role: role.id,
         },
       })
-      const jwt = strapi.plugin('users-permissions').service('jwt').issue({ id: user.id })
+      const jwt = jwtService().issue({ id: user.id })
       await request(strapi.server.httpServer)
         .get('/api/users/me')
         .set('Authorization', `Bearer ${jwt}`)
@@ -106,8 +114,8 @@ describe('Request log', () => {
     })
 
     it('names the admin user id on an admin request', async () => {
-      const superAdmin = await strapi.service('admin::role').getSuperAdmin()
-      const admin = await strapi.service('admin::user').create({
+      const superAdmin = (await adminRoles().getSuperAdmin())!
+      const admin = await adminUsers().create({
         email: 'ctx-admin@example.com',
         firstname: 'Admin',
         password: 'Password123!',
@@ -115,7 +123,7 @@ describe('Request log', () => {
         registrationToken: null,
         roles: [superAdmin.id],
       })
-      const login = await request(strapi.server.httpServer)
+      const login: Answer<AdminLogin> = await request(strapi.server.httpServer)
         .post('/admin/login')
         .send({ email: 'ctx-admin@example.com', password: 'Password123!' })
         .expect(200)
