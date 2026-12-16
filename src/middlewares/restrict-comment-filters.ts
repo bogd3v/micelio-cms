@@ -32,5 +32,5 @@ export default (_config: unknown, { strapi }: { strapi: Core.Strapi }) =>
         findBlockedFilterKey(query.populate, POPULATE_FILTER_KEYS)
       if (key) throw new errors.ValidationError(`"${key}" is not allowed in this query`)
     }
-    return next()
+    await next()
   }

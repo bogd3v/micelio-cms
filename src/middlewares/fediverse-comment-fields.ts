@@ -1,28 +1,32 @@
 import type { Core } from '@strapi/strapi'
 import { isCommentsApiPath } from '../utils/comments-path'
 import { COMMENT_UID } from '../constants/uids'
+import { isRecord, listOf, memberOf } from '../utils/shape'
 
+const COMMENT_ROW = 'a comment row'
+
+/** What a comment row holds in the two columns, as the database answers; absent or `undefined` is read as `null`. */
 interface FediverseFields {
-  fediverseUri: string | null
-  fediverseActorHandle: string | null
+  fediverseUri: unknown
+  fediverseActorHandle: unknown
 }
 
-type CommentNode = Record<string, unknown> & { id?: unknown }
+type CommentNode = Record<string, unknown>
 
 /**
  * Walks the shapes the comments plugin returns — a bare array (hierarchy), a
  * single comment, or `{ data: [...] }` (flat / per-author), with nested
  * `children` arrays — and calls `visit` on every comment.
  */
-function walkComments(value: unknown, visit: (comment: CommentNode) => void): void {
+function walkComments(value: unknown, visit: (comment: CommentNode, id: number) => void): void {
   if (Array.isArray(value)) {
     for (const item of value) walkComments(item, visit)
     return
   }
-  if (value == null || typeof value !== 'object') return
+  if (!isRecord(value)) return
 
-  const node = value as CommentNode
-  if (typeof node.id === 'number' && 'content' in node) visit(node)
+  const node = value
+  if (typeof node.id === 'number' && 'content' in node) visit(node, node.id)
   if ('data' in node) walkComments(node.data, visit)
   if ('children' in node) walkComments(node.children, visit)
 }
@@ -34,10 +38,10 @@ function walkComments(value: unknown, visit: (comment: CommentNode) => void): vo
  */
 export function attachFediverseFields(
   body: unknown,
-  fieldsById: Map<number, FediverseFields>
+  fieldsById: ReadonlyMap<unknown, FediverseFields>
 ): void {
-  walkComments(body, (comment) => {
-    const fields = fieldsById.get(comment.id as number)
+  walkComments(body, (comment, id) => {
+    const fields = fieldsById.get(id)
     comment.fediverseUri = fields?.fediverseUri ?? null
     comment.fediverseActorHandle = fields?.fediverseActorHandle ?? null
   })
@@ -57,19 +61,29 @@ export default (_config: unknown, { strapi }: { strapi: Core.Strapi }) =>
     await next()
 
     if (ctx.method !== 'GET' || !isCommentsApiPath(ctx.path)) return
-    if (ctx.status !== 200 || ctx.body == null) return
+    if (ctx.status !== 200 || ctx.body === null || ctx.body === undefined) return
 
     const ids = new Set<number>()
-    walkComments(ctx.body, (comment) => ids.add(comment.id as number))
+    walkComments(ctx.body, (_comment, id) => ids.add(id))
     if (ids.size === 0) return
 
-    const rows = (await strapi.db.query(COMMENT_UID).findMany({
-      select: ['id', 'fediverseUri', 'fediverseActorHandle', 'blocked', 'removed'],
-      where: { id: { $in: [...ids] } },
-    })) as ({ id: number; blocked?: boolean | null; removed?: boolean | null } & FediverseFields)[]
+    const rows = listOf(
+      await strapi.db.query(COMMENT_UID).findMany({
+        select: ['id', 'fediverseUri', 'fediverseActorHandle', 'blocked', 'removed'],
+        where: { id: { $in: [...ids] } },
+      }),
+      'the comments of a response'
+    )
 
     // Blocked or removed replies keep their place in the thread, but don't
     // point at the original note: a moderator hid it, or its author deleted it.
-    const visible = rows.filter((row) => !row.blocked && !row.removed)
-    attachFediverseFields(ctx.body, new Map(visible.map((row) => [row.id, row])))
+    const visible = new Map<unknown, FediverseFields>()
+    for (const row of rows) {
+      if (memberOf(row, 'blocked', COMMENT_ROW) || memberOf(row, 'removed', COMMENT_ROW)) continue
+      visible.set(memberOf(row, 'id', COMMENT_ROW), {
+        fediverseUri: memberOf(row, 'fediverseUri', COMMENT_ROW),
+        fediverseActorHandle: memberOf(row, 'fediverseActorHandle', COMMENT_ROW),
+      })
+    }
+    attachFediverseFields(ctx.body, visible)
   }

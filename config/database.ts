@@ -34,14 +34,26 @@ const config = ({ env }: Core.Config.Shared.ConfigParams): Core.Config.Database 
     },
   }
 
-  return {
-    // Strapi validates the client; the cast only narrows env's plain string.
-    connection: {
-      client,
-      ...connections[client as keyof typeof connections],
-      acquireConnectionTimeout: env.int('DATABASE_CONNECTION_TIMEOUT', 60000),
-    } as Core.Config.Database['connection'],
+  const settings: Record<string, object> = connections
+  const connection = {
+    client,
+    ...settings[client],
+    acquireConnectionTimeout: env.int('DATABASE_CONNECTION_TIMEOUT', 60000),
   }
+  if (!isDatabaseConnection(connection)) {
+    throw new Error(`DATABASE_CLIENT must be postgres or sqlite, not ${client}`)
+  }
+  return { connection }
 }
 
 export default config
+
+type DatabaseConnection = Core.Config.Database['connection']
+
+/**
+ * Whether `connection` names a client this distribution ships a driver for. The rest of the
+ * settings are Strapi's to validate when it connects.
+ */
+function isDatabaseConnection(connection: { client: string }): connection is DatabaseConnection {
+  return connection.client === 'postgres' || connection.client === 'sqlite'
+}

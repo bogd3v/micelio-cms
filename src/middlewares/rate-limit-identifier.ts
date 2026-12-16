@@ -20,7 +20,10 @@ import { getRateLimitRuntime } from '../utils/rate-limit/runtime'
 export default (_config: unknown, { strapi }: { strapi: Core.Strapi }) =>
   async (ctx: Context, next: Next): Promise<void> => {
     const runtime = getRateLimitRuntime(strapi)
-    if (!runtime) return next()
+    if (!runtime) {
+      await next()
+      return
+    }
     const path = normalizePath(ctx.path)
     const body = (ctx.request as { body?: { email?: unknown; identifier?: unknown } }).body
 
@@ -32,7 +35,8 @@ export default (_config: unknown, { strapi }: { strapi: Core.Strapi }) =>
       if (decision && !decision.allowed) {
         return rejectLogged(ctx, runtime, 'auth-identifier', decision, { bucket })
       }
-      return next()
+      await next()
+      return
     }
 
     // Same for the admin panel, which has no second factor.
@@ -42,13 +46,20 @@ export default (_config: unknown, { strapi }: { strapi: Core.Strapi }) =>
       if (decision && !decision.allowed) {
         return rejectLogged(ctx, runtime, 'admin-identifier', decision, { bucket })
       }
-      return next()
+      await next()
+      return
     }
 
-    if (!isAuthEmailRoute(ctx.method, path)) return next()
+    if (!isAuthEmailRoute(ctx.method, path)) {
+      await next()
+      return
+    }
     const bucket = identityKey(runtime.secret, body?.email, ctx.request.ip)
     const decision = await runtime.limiters.consume('auth-email', bucket)
-    if (!decision || decision.allowed) return next()
+    if (!decision || decision.allowed) {
+      await next()
+      return
+    }
 
     // The two silent answers below are rejections too: log them, answer as before.
     if (path === '/api/auth/forgot-password') {

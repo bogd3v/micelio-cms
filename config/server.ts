@@ -13,8 +13,8 @@ const config = ({ env }: Core.Config.Shared.ConfigParams): Core.Config.Server =>
   },
   url: env('URL', 'http://localhost:1337'),
   app: {
-    // Required: Strapi refuses to start without them (npm run generate:keys).
-    keys: env.array('APP_KEYS') as string[],
+    // Required: Strapi refuses to start without them, or with none (npm run generate:keys).
+    keys: env.array('APP_KEYS', []),
   },
   // Admin MCP endpoint (/mcp), authenticated with admin API tokens; anyone
   // holding one can read and write content. Set to false where it isn't used.

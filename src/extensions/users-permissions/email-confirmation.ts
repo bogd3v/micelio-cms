@@ -3,6 +3,7 @@
 // opens the link cannot spend the token.
 import type { Context, Next } from 'koa'
 import { errors } from '@strapi/utils'
+import { callMethod, isRecord } from '../../utils/shape'
 import { hashUserToken } from '../../utils/user-token'
 
 const USER_UID = 'plugin::users-permissions.user'
@@ -10,7 +11,11 @@ const USER_UID = 'plugin::users-permissions.user'
 /** What Strapi's `generateConfirmationToken` produces: 20 random bytes, hex. */
 const TOKEN_PATTERN = /^[0-9a-f]{40}$/
 
-type ConfirmationBody = { confirmation?: unknown }
+/** What the request body holds under `confirmation`, whatever it is; `undefined` for a body that is not an object. */
+function confirmationOf(ctx: Context): unknown {
+  const body: unknown = ctx.request.body
+  return isRecord(body) ? body.confirmation : undefined
+}
 
 /**
  * Keeps only `confirmation` in the body before the rate limiter, which keys
@@ -18,8 +23,7 @@ type ConfirmationBody = { confirmation?: unknown }
  * get a fresh bucket each time and bypass the limit.
  */
 export async function onlyConfirmation(ctx: Context, next: Next): Promise<void> {
-  const body = (ctx.request as unknown as { body?: ConfirmationBody }).body
-  ;(ctx.request as unknown as { body: object }).body = { confirmation: body?.confirmation }
+  ctx.request.body = { confirmation: confirmationOf(ctx) }
   await next()
 }
 
@@ -37,14 +41,13 @@ export async function onlyConfirmation(ctx: Context, next: Next): Promise<void> 
  * @throws `ValidationError` ("Invalid token", HTTP 400) when the token is malformed, unknown or already used.
  */
 async function confirmEmailByPost(ctx: Context): Promise<void> {
-  const body = (ctx.request as unknown as { body?: ConfirmationBody }).body
-  const confirmation = body?.confirmation
+  const confirmation = confirmationOf(ctx)
 
   if (typeof confirmation !== 'string' || !TOKEN_PATTERN.test(confirmation)) {
     throw new errors.ValidationError('Invalid token')
   }
 
-  const updated = await strapi.db.query(USER_UID).update({
+  const updated: unknown = await strapi.db.query(USER_UID).update({
     where: { confirmationToken: hashUserToken(confirmation) },
     data: { confirmed: true, confirmationToken: null },
   })
@@ -67,10 +70,10 @@ async function confirmEmailByPost(ctx: Context): Promise<void> {
  * missing or malformed, which the frontend reads as an invalid token.
  */
 async function redirectToConfirmation(ctx: Context): Promise<void> {
-  const settings = (await strapi
+  const settings: unknown = await strapi
     .store({ type: 'plugin', name: 'users-permissions', key: 'advanced' })
-    .get()) as { email_confirmation_redirection?: unknown } | null
-  const target = settings?.email_confirmation_redirection
+    .get()
+  const target = isRecord(settings) ? settings.email_confirmation_redirection : undefined
 
   let location = '/'
   try {
@@ -105,5 +108,5 @@ async function redirectToConfirmation(ctx: Context): Promise<void> {
 export async function handleEmailConfirmation(ctx: Context): Promise<unknown> {
   if (ctx.method === 'POST') return confirmEmailByPost(ctx)
   if (ctx.method === 'GET' || ctx.method === 'HEAD') return redirectToConfirmation(ctx)
-  return ctx.methodNotAllowed()
+  return callMethod(ctx, 'methodNotAllowed', 'the Koa context')
 }
