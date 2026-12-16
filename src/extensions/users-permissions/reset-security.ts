@@ -3,9 +3,14 @@
 // extension adds to the users-permissions user, so no plugin file is patched.
 import type { Context } from 'koa'
 import { errors } from '@strapi/utils'
+import { callMethod, isRecord, memberOf } from '../../utils/shape'
 import { hashUserToken } from '../../utils/user-token'
+import type { ServiceFactory } from './types'
+import { wrapMethod } from './wrap-method'
 
 const USER_UID = 'plugin::users-permissions.user'
+const USER_SERVICE = 'the users-permissions user service'
+const JWT_SERVICE = 'the users-permissions jwt service'
 
 /** How long a password reset code works after `forgotPassword` issued it. */
 const RESET_CODE_TTL_MS = 60 * 60 * 1000
@@ -52,9 +57,6 @@ function isIssuedBeforePasswordChange(iat: unknown, changedAt: unknown): boolean
   return Number.isFinite(changed) && iat < Math.floor(changed / 1000)
 }
 
-type Service = Record<string, (...args: never[]) => unknown>
-type ServiceFactory = (args: { strapi: unknown }) => Service
-
 /**
  * Stores a new confirmation token or reset code as its SHA-256. The plugin
  * emails the value from a local variable and only passes it to `user.edit`,
@@ -73,38 +75,38 @@ function withHashedTokens(params: Params): Params {
 /** Wraps `user.edit` so every write carries the stamps of `withSecurityStamps` and stores tokens hashed. */
 export function wrapUserService(factory: ServiceFactory): ServiceFactory {
   return (args) => {
-    const service = factory(args) as Record<string, unknown> & {
-      edit: (id: number, params?: Params) => Promise<unknown>
-    }
-    const edit = service.edit
-    service.edit = (id, params = {}) =>
-      edit.call(service, id, withHashedTokens(withSecurityStamps(params)))
-    return service as unknown as Service
+    const service = factory(args)
+    wrapMethod(
+      service,
+      'edit',
+      USER_SERVICE,
+      (edit) => (id, params) =>
+        edit(id, withHashedTokens(withSecurityStamps(isRecord(params) ? params : {})))
+    )
+    return service
   }
 }
 
 /** Wraps `jwt.verify` so a legacy token older than the last password change is rejected. */
 export function wrapJwtService(factory: ServiceFactory): ServiceFactory {
   return (args) => {
-    const service = factory(args) as Record<string, unknown> & {
-      verify: (token: string) => Promise<{ id?: number; iat?: number }>
-    }
-    const verify = service.verify
-    service.verify = async (token) => {
-      const payload = await verify.call(service, token)
+    const service = factory(args)
+    wrapMethod(service, 'verify', JWT_SERVICE, (verify) => async (token) => {
+      const payload = await verify(token)
       // `refresh` mode revokes through its sessions and carries no `iat` here.
-      if (payload?.id === undefined || payload.iat === undefined) return payload
-      const user = (await strapi.db
+      if (!isRecord(payload) || payload.id === undefined || payload.iat === undefined) {
+        return payload
+      }
+      const user: unknown = await strapi.db
         .query(USER_UID)
-        .findOne({ select: ['passwordChangedAt'], where: { id: payload.id } })) as {
-        passwordChangedAt?: string | null
-      } | null
-      if (isIssuedBeforePasswordChange(payload.iat, user?.passwordChangedAt)) {
+        .findOne({ select: ['passwordChangedAt'], where: { id: payload.id } })
+      const changedAt = isRecord(user) ? user.passwordChangedAt : undefined
+      if (isIssuedBeforePasswordChange(payload.iat, changedAt)) {
         throw new Error('Invalid token.')
       }
       return payload
-    }
-    return service as unknown as Service
+    })
+    return service
   }
 }
 
@@ -119,24 +121,24 @@ export function wrapResetPassword(
   resetPassword: (ctx: Context) => Promise<unknown>
 ): (ctx: Context) => Promise<unknown> {
   return async (ctx) => {
-    const body = (ctx.request as unknown as { body?: { code?: unknown } }).body
-    const code = body?.code
-    if (body && typeof code === 'string' && code !== '') {
+    const body: unknown = ctx.request.body
+    const code = isRecord(body) ? body.code : undefined
+    if (isRecord(body) && typeof code === 'string' && code !== '') {
       // The database holds the hash; the plugin's own lookup below gets it too.
       const hashed = hashUserToken(code)
       body.code = hashed
-      const user = (await strapi.db.query(USER_UID).findOne({
+      const user: unknown = await strapi.db.query(USER_UID).findOne({
         select: ['id', 'resetPasswordIssuedAt'],
         where: { resetPasswordToken: hashed },
-      })) as {
-        id: number
-        resetPasswordIssuedAt?: string | null
-      } | null
-      if (user && !isResetCodeFresh(user.resetPasswordIssuedAt)) {
-        await strapi
-          .plugin('users-permissions')
-          .service('user')
-          .edit(user.id, { resetPasswordToken: null })
+      })
+      if (user && !isResetCodeFresh(memberOf(user, 'resetPasswordIssuedAt', USER_UID))) {
+        await callMethod(
+          strapi.plugin('users-permissions').service('user'),
+          'edit',
+          USER_SERVICE,
+          memberOf(user, 'id', USER_UID),
+          { resetPasswordToken: null }
+        )
         throw new errors.ValidationError('Incorrect code provided')
       }
     }

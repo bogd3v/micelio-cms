@@ -22,5 +22,5 @@ export default (_config: unknown, _: { strapi: Core.Strapi }) =>
     ) {
       throw new errors.ForbiddenError('Importing files from a URL is turned off')
     }
-    return next()
+    await next()
   }

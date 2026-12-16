@@ -1,13 +1,19 @@
 import type { Core } from '@strapi/strapi'
 import { COMMENT_UID } from '../constants/uids'
 import { isCommentsApiPath } from '../utils/comments-path'
+import { listOf, memberOf } from '../utils/shape'
 
 const HIDDEN_STATUSES = new Set(['PENDING', 'REJECTED'])
+const COMMENT_ROW = 'a comment row'
 
-function isHidden(value: unknown, hiddenIds: ReadonlySet<number> = new Set()): boolean {
-  if (value == null || typeof value !== 'object') return false
-  const { approvalStatus, id } = value as { approvalStatus?: string; id?: unknown }
-  return HIDDEN_STATUSES.has(approvalStatus ?? '') || (typeof id === 'number' && hiddenIds.has(id))
+function isHidden(value: unknown, hiddenIds: ReadonlySet<unknown> = new Set()): boolean {
+  if (typeof value !== 'object' || value === null) return false
+  const approvalStatus = memberOf(value, 'approvalStatus', COMMENT_ROW)
+  const id = memberOf(value, 'id', COMMENT_ROW)
+  return (
+    (typeof approvalStatus === 'string' && HIDDEN_STATUSES.has(approvalStatus)) ||
+    (typeof id === 'number' && hiddenIds.has(id))
+  )
 }
 
 /**
@@ -20,13 +26,14 @@ function collectIds(value: unknown, ids: Set<number>): void {
     for (const item of value) collectIds(item, ids)
     return
   }
-  if (value == null || typeof value !== 'object') return
-  const node = value as { id?: unknown; data?: unknown; children?: unknown; threadOf?: unknown }
-  if (typeof node.id === 'number') ids.add(node.id)
-  if (typeof node.threadOf === 'number') ids.add(node.threadOf)
-  else if (node.threadOf != null) collectIds(node.threadOf, ids)
-  if ('data' in node) collectIds(node.data, ids)
-  if ('children' in node) collectIds(node.children, ids)
+  if (typeof value !== 'object' || value === null) return
+  const id = memberOf(value, 'id', COMMENT_ROW)
+  const threadOf = memberOf(value, 'threadOf', COMMENT_ROW)
+  if (typeof id === 'number') ids.add(id)
+  if (typeof threadOf === 'number') ids.add(threadOf)
+  else collectIds(threadOf, ids)
+  if ('data' in value) collectIds(memberOf(value, 'data', COMMENT_ROW), ids)
+  if ('children' in value) collectIds(memberOf(value, 'children', COMMENT_ROW), ids)
 }
 
 /**
@@ -39,14 +46,14 @@ function collectIds(value: unknown, ids: Set<number>): void {
  * @param hiddenIds - Ids known to be hidden, for a response whose comments
  * carry no `approvalStatus` (a client can drop it with `omit` or `fields`).
  */
-export function pruneHiddenComments<T>(value: T, hiddenIds?: ReadonlySet<number>): T {
+export function pruneHiddenComments(value: unknown, hiddenIds?: ReadonlySet<unknown>): unknown {
   if (Array.isArray(value)) {
     return value
       .filter((item) => !isHidden(item, hiddenIds))
-      .map((item) => pruneHiddenComments(item, hiddenIds)) as T
+      .map((item) => pruneHiddenComments(item, hiddenIds))
   }
-  if (value != null && typeof value === 'object') {
-    const node: Record<string, unknown> = { ...(value as Record<string, unknown>) }
+  if (typeof value === 'object' && value !== null) {
+    const node: Record<string, unknown> = { ...value }
     if ('data' in node) node.data = pruneHiddenComments(node.data, hiddenIds)
     if ('children' in node) node.children = pruneHiddenComments(node.children, hiddenIds)
     // The parent of a visible reply may itself be hidden: it must not leak through `threadOf`.
@@ -54,7 +61,7 @@ export function pruneHiddenComments<T>(value: T, hiddenIds?: ReadonlySet<number>
     if (typeof parent === 'number' ? hiddenIds?.has(parent) : isHidden(parent, hiddenIds)) {
       node.threadOf = null
     }
-    return node as T
+    return node
   }
   return value
 }
@@ -77,15 +84,18 @@ export default (_config: unknown, { strapi }: { strapi: Core.Strapi }) =>
     await next()
 
     if (ctx.method !== 'GET' || !isCommentsApiPath(ctx.path)) return
-    if (ctx.status !== 200 || ctx.body == null) return
+    if (ctx.status !== 200 || ctx.body === null || ctx.body === undefined) return
 
     const ids = new Set<number>()
     collectIds(ctx.body, ids)
-    const hidden = (await strapi.db.query(COMMENT_UID).findMany({
-      select: ['id'],
-      where: { id: { $in: [...ids] }, approvalStatus: { $in: [...HIDDEN_STATUSES] } },
-    })) as { id: number }[]
-    const hiddenIds = new Set(hidden.map((row) => row.id))
+    const hidden = listOf(
+      await strapi.db.query(COMMENT_UID).findMany({
+        select: ['id'],
+        where: { id: { $in: [...ids] }, approvalStatus: { $in: [...HIDDEN_STATUSES] } },
+      }),
+      'the hidden comments'
+    )
+    const hiddenIds = new Set(hidden.map((row) => memberOf(row, 'id', COMMENT_ROW)))
 
     if (isHidden(ctx.body, hiddenIds)) {
       ctx.notFound()

@@ -4,6 +4,7 @@ import type { SecurityEvent } from '../constants/security-events'
 import type { SecurityReason } from '../types/security-events'
 import { logAuthEvent, userIdFromBody, userIdFromState } from '../utils/auth-events'
 import { normalizePath } from '../utils/rate-limit/groups'
+import { isRecord } from '../utils/shape'
 import {
   ADMIN_AUTH_ROUTES,
   adminLoginRefusal,
@@ -36,7 +37,10 @@ export default (_config: unknown, { strapi }: { strapi: Core.Strapi }) =>
       (candidate) =>
         candidate.method === ctx.method.toUpperCase() && candidate.path === normalizePath(ctx.path)
     )
-    if (!route) return next()
+    if (!route) {
+      await next()
+      return
+    }
 
     try {
       await next()
@@ -82,6 +86,6 @@ function logFailure(
  * 413, a 404 or the limiter's `RateLimitError` (429) are not.
  */
 function isServerError(error: unknown): boolean {
-  const status = (error as { status?: unknown } | null | undefined)?.status
+  const status = isRecord(error) ? error.status : undefined
   return (typeof status === 'number' ? status : INTERNAL_ERROR) >= INTERNAL_ERROR
 }
