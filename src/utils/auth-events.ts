@@ -7,6 +7,7 @@ import {
   securityLogSecret,
   type SecurityEventFields,
 } from './security-log'
+import { optionalMember } from './shape'
 
 /** Fields of an authentication event that depend on the outcome, not on the request. */
 export type AuthEventFields = Pick<SecurityEventFields, 'actor' | 'reason'>
@@ -44,14 +45,14 @@ export function logAuthEvent(
 /** The numeric id of `user` in a response body such as `{ user: { id } }` or `{ data: { user: { id } } }`, or `undefined`. */
 export function userIdFromBody(body: unknown): number | undefined {
   if (typeof body !== 'object' || body === null) return undefined
-  const record = body as { user?: unknown; data?: unknown }
-  const holder = record.user ?? (record.data as { user?: unknown } | null | undefined)?.user
-  const id = (holder as { id?: unknown } | null | undefined)?.id
+  const holder =
+    optionalMember(body, 'user') ?? optionalMember(optionalMember(body, 'data'), 'user')
+  const id = optionalMember(holder, 'id')
   return typeof id === 'number' && Number.isInteger(id) ? id : undefined
 }
 
 /** The numeric id of the user in `ctx.state.user`, or `undefined` when nobody is signed in. */
 export function userIdFromState(user: unknown): number | undefined {
-  const id = (user as { id?: unknown } | null | undefined)?.id
+  const id = optionalMember(user, 'id')
   return typeof id === 'number' && Number.isInteger(id) ? id : undefined
 }

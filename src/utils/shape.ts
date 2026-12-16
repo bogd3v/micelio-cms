@@ -24,6 +24,30 @@ export function memberOf(value: unknown, key: string, source: string): unknown {
 }
 
 /**
+ * The property `key` of `value`, read as `value.key` reads it: a primitive is read through its
+ * object, so only `null` and `undefined` are refused.
+ *
+ * @throws `TypeError` when `value` is `null` or `undefined`, as reading a property of it would.
+ */
+export function propertyOf(value: unknown, key: string, source: string): unknown {
+  if (value === null || value === undefined) throw refusal(source)
+  return Reflect.get(Object(value), key)
+}
+
+/**
+ * The property `key` of `value`, read as `value?.[key]` reads it: `undefined` for `null` and
+ * `undefined`, and a primitive is read through its object. It refuses nothing.
+ */
+export function optionalMember(value: unknown, key: string): unknown {
+  return value === null || value === undefined ? undefined : Reflect.get(Object(value), key)
+}
+
+/** A value as a template literal writes it, whatever its type. */
+export function textOf(value: unknown): string {
+  return String(value)
+}
+
+/**
  * `value`, when it is a string.
  *
  * @throws `TypeError` when it is not.
@@ -67,4 +91,35 @@ export function callMethod(
   const method = memberOf(target, name, source)
   if (typeof method !== 'function') throw refusal(source)
   return Reflect.apply(method, target, args)
+}
+
+/**
+ * Calls `fn`, a function Strapi hands out (a service that is a factory), with no `this`.
+ *
+ * @throws `TypeError` when `fn` is not a function, as calling it would.
+ */
+export function callFunction(fn: unknown, source: string, ...args: unknown[]): unknown {
+  if (typeof fn !== 'function') throw refusal(source)
+  return Reflect.apply(fn, undefined, args)
+}
+
+/**
+ * `value`, when it is an object or a function: what `in` and `Reflect` take.
+ *
+ * @throws `TypeError` when it is a primitive, `null` or `undefined`, as `in` would.
+ */
+export function objectOf(value: unknown, source: string): object {
+  if ((typeof value !== 'object' && typeof value !== 'function') || value === null) {
+    throw refusal(source)
+  }
+  return value
+}
+
+/**
+ * Whether `value` has the property `key`, own or inherited, as `key in value` answers.
+ *
+ * @throws `TypeError` when `value` is a primitive, `null` or `undefined`, as `in` would.
+ */
+export function hasMember(value: unknown, key: string, source: string): boolean {
+  return key in objectOf(value, source)
 }

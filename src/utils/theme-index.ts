@@ -31,8 +31,8 @@ const MAX_VERSIONS = 1000
 const MANIFEST_TYPE = 'application/vnd.oci.image.manifest.v1+json'
 const HOST = /^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$/
 const COMPONENT = /^[a-z0-9]+(?:[._-][a-z0-9]+)*$/
-const TIERS = new Set(['official', 'verified', 'community'])
-const STATUSES = new Set(['published', 'yanked', 'incompatible'])
+const TIERS: readonly ThemeIndexVersion['tier'][] = ['official', 'verified', 'community']
+const STATUSES: readonly ThemeIndexVersion['status'][] = ['published', 'yanked', 'incompatible']
 
 /** `fetch` as the reader calls it; tests pass their own. */
 export type FetchLike = typeof fetch
@@ -85,10 +85,12 @@ function parseVersion(value: unknown): ThemeIndexVersion {
     throw new Error('a digest is not valid')
   if (typeof contract !== 'string' || !/^\d+\.\d+$/.test(contract))
     throw new Error('a contract is not major.minor')
-  if (typeof tier !== 'string' || !TIERS.has(tier)) throw new Error('a tier is not valid')
+  const knownTier = TIERS.find((name) => name === tier)
+  if (knownTier === undefined) throw new Error('a tier is not valid')
   if (distribution !== 'public' && distribution !== 'licensed')
     throw new Error('a distribution is not valid')
-  if (typeof status !== 'string' || !STATUSES.has(status)) throw new Error('a status is not valid')
+  const knownStatus = STATUSES.find((name) => name === status)
+  if (knownStatus === undefined) throw new Error('a status is not valid')
   if (typeof code !== 'boolean') throw new Error('code is not a boolean')
   if (report !== undefined && (typeof report !== 'string' || !THEME_DIGEST_PATTERN.test(report))) {
     throw new Error('a report digest is not valid')
@@ -96,9 +98,9 @@ function parseVersion(value: unknown): ThemeIndexVersion {
   return {
     digest,
     contract,
-    tier: tier as ThemeIndexVersion['tier'],
+    tier: knownTier,
     distribution,
-    status: status as ThemeIndexVersion['status'],
+    status: knownStatus,
     code,
     ...(report === undefined ? {} : { report }),
   }
@@ -117,7 +119,9 @@ export function parseThemeIndex(text: string): ThemeIndex {
   }
   const themes = Object.entries(value.themes)
   if (themes.length > MAX_THEMES) throw new Error('the index lists too many themes')
-  const result: ThemeIndex['themes'] = Object.create(null)
+  // No prototype: an id such as `constructor` or `__proto__` is only what the index lists.
+  const result: ThemeIndex['themes'] = {}
+  Reflect.setPrototypeOf(result, null)
   for (const [id, theme] of themes) {
     if (!THEME_ID_PATTERN.test(id) || !isRecord(theme) || !isRecord(theme.versions)) {
       throw new Error('the index has a theme that is not valid')
@@ -125,7 +129,8 @@ export function parseThemeIndex(text: string): ThemeIndex {
     const versions = Object.entries(theme.versions)
     if (versions.length > MAX_VERSIONS)
       throw new Error(`the index lists too many versions of ${id}`)
-    const parsed: Record<string, ThemeIndexVersion> = Object.create(null)
+    const parsed: Record<string, ThemeIndexVersion> = {}
+    Reflect.setPrototypeOf(parsed, null)
     for (const [version, entry] of versions) {
       if (version.length > THEME_VERSION_MAX_LENGTH || !THEME_VERSION_PATTERN.test(version)) {
         throw new Error(`the index has a version of ${id} that is not valid`)
@@ -141,7 +146,7 @@ export function parseThemeIndex(text: string): ThemeIndex {
 async function readCapped(response: Response, limit: number): Promise<Buffer> {
   const chunks: Buffer[] = []
   let total = 0
-  const reader = response.body?.getReader()
+  const reader: ReadableStreamDefaultReader<Uint8Array> | undefined = response.body?.getReader()
   if (!reader) return Buffer.alloc(0)
   for (;;) {
     const { done, value } = await reader.read()
@@ -160,7 +165,8 @@ function bearerParams(header: string | null): Record<string, string> | null {
   if (!header || !/^bearer\s/i.test(header)) return null
   const params: Record<string, string> = {}
   for (const match of header.matchAll(/([a-z]+)="([^"]*)"/gi))
-    params[match[1]!.toLowerCase()] = match[2]!
+    // Both groups take part in every match.
+    params[String(match[1]).toLowerCase()] = String(match[2])
   return params
 }
 

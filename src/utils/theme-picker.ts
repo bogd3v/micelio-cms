@@ -10,8 +10,9 @@ import type {
 /** Splits an exact version into its numbers; `null` for a prerelease, which is never offered. */
 function releaseNumbers(version: string): [number, number, number] | null {
   if (version.includes('-')) return null
-  const [major, minor, patch] = version.split('.').map(Number)
-  return [major!, minor!, patch!]
+  const [major, minor, patch] = version.split('.')
+  // A missing part is `NaN`, which a comparison of releases takes as equal.
+  return [Number(major), Number(minor), Number(patch)]
 }
 
 /** Orders two exact release versions; negative when `a` is older. */
@@ -32,7 +33,8 @@ const isOffered = (version: string, entry: ThemeIndexVersion): boolean =>
 const has = (record: object, key: string): boolean =>
   Object.prototype.hasOwnProperty.call(record, key)
 
-const contractMajor = (contract: string): string => contract.split('.')[0]!
+/** The part of a contract before its first dot: all of it when it has none. */
+const contractMajor = (contract: string): string => contract.replace(/\..*$/s, '')
 
 /**
  * Builds what the theme picker shows (micelio-cms#97, ADR 0009 section 4).
@@ -82,16 +84,18 @@ export function buildThemePicker(
   }
   model.themes.sort((a, b) => a.id.localeCompare(b.id))
 
-  const versions = pin.id && has(index.themes, pin.id) ? index.themes[pin.id]!.versions : undefined
+  const listed = Object.entries(index.themes).find(([id]) => pin.id && id === pin.id)
+  const versions = listed?.[1].versions
+  const pinnedVersion = pin.version
   const pinned =
-    versions && pin.version && has(versions, pin.version) ? versions[pin.version] : undefined
-  if (versions && pin.version && pinned) {
+    versions && pinnedVersion && has(versions, pinnedVersion) ? versions[pinnedVersion] : undefined
+  if (versions && pinnedVersion && pinned) {
     const newer = Object.entries(versions)
       .filter(
         ([version, entry]) =>
           isOffered(version, entry) &&
           contractMajor(entry.contract) === contractMajor(pinned.contract) &&
-          compareReleases(version, pin.version!) > 0
+          compareReleases(version, pinnedVersion) > 0
       )
       .sort(([a], [b]) => compareReleases(b, a))[0]
     if (newer) model.update = { version: newer[0], digest: newer[1].digest }

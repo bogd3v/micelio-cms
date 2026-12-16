@@ -5,6 +5,7 @@ import type { ThemePin } from '../types/theme-registry'
 import { createThemeIndexReader, type ThemeIndexReader } from './theme-index'
 import { readLastRebuild } from './rebuild-status'
 import { buildThemePicker, readThemeStatus } from './theme-picker'
+import { propertyOf } from './shape'
 
 interface AdminContext {
   state: { user?: { roles?: { code?: string }[] } }
@@ -78,7 +79,7 @@ export function registerThemePickerRoute(strapi: Core.Strapi): void {
           } catch (error) {
             unreadable = true
             // Only the cause's code: the message of a failed read names the path.
-            const code = (error as NodeJS.ErrnoException).code
+            const code = propertyOf(error, 'code', 'an error of the file system')
             strapi.log.warn(
               `[theme-picker] could not read the builder's last run${typeof code === 'string' ? ` (${code})` : ''}`
             )

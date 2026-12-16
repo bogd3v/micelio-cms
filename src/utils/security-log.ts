@@ -139,8 +139,9 @@ function buildMeta(event: SecurityEvent, fields: SecurityEventFields): SecurityL
   if (path) meta.path = path
   const reason = (SECURITY_REASONS as readonly string[]).find((r) => r === fields.reason)
   if (reason) meta.reason = reason
-  if (Number.isSafeInteger(fields.suppressed) && (fields.suppressed as number) >= 0) {
-    meta.suppressed = Number(fields.suppressed)
+  const { suppressed } = fields
+  if (typeof suppressed === 'number' && Number.isSafeInteger(suppressed) && suppressed >= 0) {
+    meta.suppressed = suppressed
   }
   return meta
 }

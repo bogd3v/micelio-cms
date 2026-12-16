@@ -7,13 +7,12 @@
 import type { Core } from '@strapi/strapi'
 import { errors } from '@strapi/utils'
 import { assertNoRetiredGallery } from './retired-gallery'
+import { optionalMember, stringOf, textOf } from './shape'
 
 const FILE_UID = 'plugin::upload.file'
 const MODEL_EXTENSIONS = ['.glb', '.gltf']
 /** The retired Markdown section (#445): it stays in the zone for one release, closed to writes. */
 const RETIRED_RICH_TEXT = 'section.rich-text'
-
-type Section = Record<string, unknown> & { __component?: string }
 
 function reject(index: number, field: string, message: string): never {
   throw new errors.ValidationError(message, {
@@ -25,25 +24,22 @@ function reject(index: number, field: string, message: string): never {
 function isRelationSet(value: unknown): boolean {
   if (value === null || value === undefined || value === '') return false
   if (typeof value !== 'object') return true
-  const relation = value as {
-    connect?: unknown[]
-    set?: unknown[]
-    documentId?: string
-    id?: number
+  const connect = optionalMember(value, 'connect')
+  const set = optionalMember(value, 'set')
+  if (Array.isArray(connect) || Array.isArray(set)) {
+    return (
+      Number(optionalMember(connect, 'length') ?? 0) + Number(optionalMember(set, 'length') ?? 0) >
+      0
+    )
   }
-  if (Array.isArray(relation.connect) || Array.isArray(relation.set)) {
-    return (relation.connect?.length ?? 0) + (relation.set?.length ?? 0) > 0
-  }
-  return Boolean(relation.documentId || relation.id)
+  return Boolean(optionalMember(value, 'documentId') || optionalMember(value, 'id'))
 }
 
 function mediaId(value: unknown): number | null {
   if (typeof value === 'number') return value
   if (typeof value === 'string' && /^\d+$/.test(value)) return Number(value)
-  if (value && typeof value === 'object' && typeof (value as { id?: unknown }).id === 'number') {
-    return (value as { id: number }).id
-  }
-  return null
+  const id = value && typeof value === 'object' ? optionalMember(value, 'id') : undefined
+  return typeof id === 'number' ? id : null
 }
 
 /**
@@ -60,34 +56,39 @@ export async function assertPageSectionsValid(
 ): Promise<void> {
   if (!Array.isArray(data.sections)) return
   assertNoRetiredGallery(data, 'sections')
-  const sections = data.sections as Section[]
+  const sections: unknown[] = data.sections
 
   for (const [index, section] of sections.entries()) {
-    if (section?.__component === RETIRED_RICH_TEXT) {
+    const component = optionalMember(section, '__component')
+    if (component === RETIRED_RICH_TEXT) {
       reject(
         index,
         '__component',
         'section.rich-text is retired: use prose, the Rich text block of the shared category (shared.rich-text)'
       )
     }
-    if (section?.__component === 'section.post-list') {
-      if (isRelationSet(section.category) && isRelationSet(section.tag)) {
+    if (component === 'section.post-list') {
+      if (
+        isRelationSet(optionalMember(section, 'category')) &&
+        isRelationSet(optionalMember(section, 'tag'))
+      ) {
         reject(index, 'tag', 'A post list shows a category or a tag, not both')
       }
     }
-    if (section?.__component === 'section.scene') {
-      const id = mediaId(section.model)
+    if (component === 'section.scene') {
+      const id = mediaId(optionalMember(section, 'model'))
       if (id === null) continue
-      const file = (await strapi.db.query(FILE_UID).findOne({
+      const file: unknown = await strapi.db.query(FILE_UID).findOne({
         select: ['ext', 'name'],
         where: { id },
-      })) as { ext?: string | null; name?: string } | null
-      const ext = (file?.ext ?? '').toLowerCase()
+      })
+      const ext = stringOf(optionalMember(file, 'ext') ?? '', FILE_UID).toLowerCase()
       if (!MODEL_EXTENSIONS.includes(ext)) {
+        const name = optionalMember(file, 'name') ?? id
         reject(
           index,
           'model',
-          `A scene's model must be a .glb or .gltf file, not "${file?.name ?? id}"`
+          `A scene's model must be a .glb or .gltf file, not "${textOf(name)}"`
         )
       }
     }
