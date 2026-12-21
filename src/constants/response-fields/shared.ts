@@ -154,6 +154,11 @@ export const SHARED_BLOCKS: Record<string, Shape> = {
     __component: 'required',
     body: 'required',
     title: 'required',
+    // `quote`, `author`, `role` and `sourceUrl` (#459): surplus until the frontend reads them.
+    quote: 'surplus',
+    author: 'surplus',
+    role: 'surplus',
+    sourceUrl: 'surplus',
   },
   'shared.media': {
     id: 'required',
