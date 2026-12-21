@@ -27,6 +27,7 @@
     "lint:unused": "knip",
     "lint:fix": "eslint . --fix",
     "docs:response-fields": "UPDATE_RESPONSE_FIELDS_DOC=1 jest tests/response-fields-docs.test.ts",
+    "docs:api-tokens": "UPDATE_API_TOKENS_DOC=1 jest tests/api-tokens-doc.test.ts",
     "format": "prettier --write \"**/*.{ts,js,json,md}\"",
     "format:check": "prettier --check \"**/*.{ts,js,json,md}\"",
     "test": "jest --forceExit",
