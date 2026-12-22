@@ -1,14 +1,16 @@
 import { describe, it, expect, beforeAll, afterAll } from '@jest/globals'
 import request from 'supertest'
+import qs from 'qs'
 import { SITE_UID } from '@micelio/strapi-plugin-core/strapi-server'
 import { setupStrapi, cleanupStrapi } from './strapi'
 import recorded from './fixtures/site-setting-0.6.0.json'
+import { SITE_POPULATE } from './helpers/frontend-queries'
 import { adminUsers, apiTokens, rowsOf, type AdminLogin, type Answer } from './helpers/typed-reads'
 
 // `GET /api/site-setting` answers from the default site (ADR-0017, D6) so the frontend of 0.6 keeps
 // working: the same shape as the single type gave, compared with answers recorded from the 0.6.0
-// image (`tests/fixtures/site-setting-0.6.0.json`, which says how). The single type is hidden and
-// nothing writes it.
+// image (`tests/fixtures/site-setting-0.6.0.json`, which says how), plus `theme.installed` (#648),
+// which 0.6 did not have. The single type is hidden and nothing writes it.
 
 const SITE_SETTING = 'api::site-setting.site-setting'
 const FRONTEND_KEY = 'site-alias-frontend-token-0123456789abcdef0123'
@@ -37,6 +39,13 @@ function comparable(value: unknown, key = ''): unknown {
     return '/uploads/<file>'
   }
   return value
+}
+
+/** A recorded answer as it is now: a theme populated with `*` also has the list of installed themes. */
+function withInstalled(answer: { data: object }): object {
+  const theme = 'theme' in answer.data ? answer.data.theme : null
+  if (!theme) return answer
+  return { ...answer, data: { ...answer.data, theme: { ...theme, installed: [] } } }
 }
 
 describe('GET /api/site-setting answers from the default site', () => {
@@ -89,7 +98,7 @@ describe('GET /api/site-setting answers from the default site', () => {
       expect([name, res.status]).toEqual([name, 200])
       expect([name, comparable(res.body)]).toEqual([
         name,
-        comparable(recorded.responses[name as keyof typeof recorded.responses]),
+        comparable(withInstalled(recorded.responses[name as keyof typeof recorded.responses])),
       ])
     }
   })
@@ -177,5 +186,32 @@ describe('GET /api/site-setting answers from the default site', () => {
     expect(viaAdmin.status).toBe(403)
 
     expect({ single: await nameOf(), site: await siteName() }).toEqual(before)
+  })
+
+  it('answers the installed themes of the default site to the query of the frontend', async () => {
+    const pins = [
+      { themeId: 'beta', themeVersion: '0.3.0', themeDigest: `sha256:${'b'.repeat(64)}` },
+      { themeId: 'alpha', themeVersion: '1.2.0', themeDigest: `sha256:${'a'.repeat(64)}` },
+    ]
+    const site = await sites().findFirst({ filters: { isDefault: true } })
+    const install = async (installed: typeof pins) =>
+      sites().update({ documentId: site!.documentId, locale: 'en', data: { theme: { installed } } })
+    const read = async (query: object) => {
+      const res: Answer<{ data: { theme?: { installed?: unknown } } }> = await http()
+        .get('/api/site-setting')
+        .query(qs.stringify(query))
+        .set(frontend)
+        .expect(200)
+      return res.body.data
+    }
+    const asked = { locale: 'en', populate: SITE_POPULATE }
+
+    await install([])
+    expect((await read(asked)).theme?.installed).toEqual([])
+
+    await install(pins)
+    // `toEqual` on the whole entries: the id of a component row must not leave.
+    expect((await read(asked)).theme?.installed).toEqual(pins)
+    expect(await read({ locale: 'en' })).not.toHaveProperty('theme')
   })
 })
