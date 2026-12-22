@@ -10,6 +10,9 @@
     "blockId": {
       "type": "string"
     },
+    "eyebrow": {
+      "type": "string"
+    },
     "variant": {
       "type": "enumeration",
       "enum": ["left", "right", "stacked"],
@@ -21,6 +24,11 @@
     },
     "text": {
       "type": "richtext"
+    },
+    "bullets": {
+      "type": "component",
+      "repeatable": true,
+      "component": "section.media-bullet"
     },
     "media": {
       "type": "media",

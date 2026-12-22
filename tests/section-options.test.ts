@@ -45,7 +45,7 @@ function attributes(name: string): Record<string, Attribute> {
 }
 
 // `eyebrow` and `anchor` (#441): optional strings on the twelve sections whose renderer uses
-// `SectionHead`, and on no other.
+// `SectionHead`. `media-showcase` renders none and has `eyebrow` alone (#463).
 const SECTION_HEAD = [
   'cta',
   'faq',
@@ -60,7 +60,9 @@ const SECTION_HEAD = [
   'stats',
   'testimonials',
 ]
-const WITHOUT_HEAD = SECTIONS.filter((name) => !SECTION_HEAD.includes(name))
+const WITHOUT_HEAD = SECTIONS.filter(
+  (name) => !SECTION_HEAD.includes(name) && name !== 'media-showcase'
+)
 
 describe('section components offer tone and align', () => {
   it.each(SECTIONS)('section.%s has tone and align with the vocabulary defaults', (name) => {
@@ -137,6 +139,12 @@ describe('sections with a SectionHead offer eyebrow and anchor', () => {
   it.each(WITHOUT_HEAD)('section.%s has neither eyebrow nor anchor', (name) => {
     const attrs = attributes(name)
     expect(attrs).not.toHaveProperty('eyebrow')
+    expect(attrs).not.toHaveProperty('anchor')
+  })
+
+  it('section.media-showcase has an optional string eyebrow and no anchor (#463)', () => {
+    const attrs = attributes('media-showcase')
+    expect(attrs.eyebrow).toEqual({ type: 'string' })
     expect(attrs).not.toHaveProperty('anchor')
   })
 })

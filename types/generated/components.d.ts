@@ -665,6 +665,20 @@ export interface SectionLogoCloud extends Struct.ComponentSchema {
   }
 }
 
+export interface SectionMediaBullet extends Struct.ComponentSchema {
+  collectionName: 'components_section_media_bullets'
+  info: {
+    description: 'One point of a media showcase'
+    displayName: 'Media bullet'
+    icon: 'bulletList'
+  }
+  attributes: {
+    icon: Schema.Attribute.String & Schema.Attribute.CustomField<'plugin::micelio.icon'>
+    itemId: Schema.Attribute.String
+    text: Schema.Attribute.String & Schema.Attribute.Required
+  }
+}
+
 export interface SectionMediaShowcase extends Struct.ComponentSchema {
   collectionName: 'components_section_media_showcases'
   info: {
@@ -675,6 +689,8 @@ export interface SectionMediaShowcase extends Struct.ComponentSchema {
   attributes: {
     align: Schema.Attribute.Enumeration<['start', 'center']> & Schema.Attribute.DefaultTo<'start'>
     blockId: Schema.Attribute.String
+    bullets: Schema.Attribute.Component<'section.media-bullet', true>
+    eyebrow: Schema.Attribute.String
     group: Schema.Attribute.Component<'section.group', false>
     iconStyle: Schema.Attribute.Enumeration<['outline', 'filled']> &
       Schema.Attribute.DefaultTo<'outline'>
@@ -1501,6 +1517,7 @@ declare module '@strapi/strapi' {
       'section.link': SectionLink
       'section.logo': SectionLogo
       'section.logo-cloud': SectionLogoCloud
+      'section.media-bullet': SectionMediaBullet
       'section.media-showcase': SectionMediaShowcase
       'section.newsletter': SectionNewsletter
       'section.plan': SectionPlan
