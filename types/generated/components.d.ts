@@ -725,13 +725,46 @@ export interface SectionPlan extends Struct.ComponentSchema {
     icon: 'priceTag'
   }
   attributes: {
+    currency: Schema.Attribute.String
+    featureItems: Schema.Attribute.Component<'section.plan-feature', true>
     features: Schema.Attribute.Text
+    highlightLabel: Schema.Attribute.String
     itemId: Schema.Attribute.String
     link: Schema.Attribute.Component<'section.link', false>
     name: Schema.Attribute.String & Schema.Attribute.Required
     period: Schema.Attribute.String
     price: Schema.Attribute.String & Schema.Attribute.Required
+    priceNote: Schema.Attribute.String
+    prices: Schema.Attribute.Component<'section.plan-price', true>
     recommended: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<false>
+  }
+}
+
+export interface SectionPlanFeature extends Struct.ComponentSchema {
+  collectionName: 'components_section_plan_features'
+  info: {
+    description: 'One feature of a pricing plan, included in it or not'
+    displayName: 'Plan feature'
+    icon: 'check'
+  }
+  attributes: {
+    icon: Schema.Attribute.String & Schema.Attribute.CustomField<'plugin::micelio.icon'>
+    included: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<true>
+    itemId: Schema.Attribute.String
+    text: Schema.Attribute.String & Schema.Attribute.Required
+  }
+}
+
+export interface SectionPlanPrice extends Struct.ComponentSchema {
+  collectionName: 'components_section_plan_prices'
+  info: {
+    description: 'The price of a pricing plan for one billing period'
+    displayName: 'Plan price'
+    icon: 'priceTag'
+  }
+  attributes: {
+    amount: Schema.Attribute.String & Schema.Attribute.Required
+    period: Schema.Attribute.Enumeration<['month', 'year', 'once']> & Schema.Attribute.Required
   }
 }
 
@@ -1471,6 +1504,8 @@ declare module '@strapi/strapi' {
       'section.media-showcase': SectionMediaShowcase
       'section.newsletter': SectionNewsletter
       'section.plan': SectionPlan
+      'section.plan-feature': SectionPlanFeature
+      'section.plan-price': SectionPlanPrice
       'section.post-list': SectionPostList
       'section.pricing': SectionPricing
       'section.reusable': SectionReusable
