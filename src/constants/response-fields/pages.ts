@@ -160,6 +160,7 @@ const PAGE_SECTIONS: Record<string, Shape> = {
     link: { use: 'required', of: 'link-section' },
     id: 'surplus',
     blockId: 'surplus',
+    eyebrow: 'surplus',
     tone: 'surplus',
     align: 'surplus',
     iconStyle: 'surplus',

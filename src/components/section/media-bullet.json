@@ -1,0 +1,23 @@
+{
+  "collectionName": "components_section_media_bullets",
+  "info": {
+    "displayName": "Media bullet",
+    "icon": "bulletList",
+    "description": "One point of a media showcase"
+  },
+  "options": {},
+  "attributes": {
+    "itemId": {
+      "type": "string"
+    },
+    "text": {
+      "type": "string",
+      "required": true
+    },
+    "icon": {
+      "type": "customField",
+      "customField": "plugin::micelio.icon",
+      "required": false
+    }
+  }
+}
