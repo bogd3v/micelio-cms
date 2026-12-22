@@ -17,7 +17,8 @@ export default factories.createCoreController(SITE_SETTING_UID, ({ strapi }) => 
    * The settings of the default site in the shape the single type answered in 0.6: the same
    * fields, the same `populate`, `fields` and `locale`, and the same sanitizing of relations and
    * private fields. The attributes a site adds (`slug`, `hosts`, `isDefault`, `editorialPolicy`) are
-   * left out, so the content API the frontend reads does not change (standard, section 6).
+   * left out, so the content API the frontend reads does not change (standard, section 6). One field
+   * is new since 0.6: `theme.installed`, which the service adds.
    */
   async find(ctx: Context) {
     await callMethod(this, 'validateQuery', CONTROLLER, ctx)

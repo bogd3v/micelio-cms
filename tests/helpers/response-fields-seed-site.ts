@@ -420,6 +420,9 @@ export async function seedSite(
         themeDigest: `sha256:${'a'.repeat(64)}`,
         defaultMode: 'light',
         accentOverrides: [{ mode: 'light', color: '#336699' }],
+        installed: [
+          { themeId: 'listed', themeVersion: '1.0.0', themeDigest: `sha256:${'b'.repeat(64)}` },
+        ],
         displayFont: 'archivo',
       },
       homePage: page.documentId,
