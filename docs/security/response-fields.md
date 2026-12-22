@@ -244,7 +244,7 @@ V15.3.1 is met with an accepted risk: the surplus fields below remain, and nothi
 | Route | Method and path | Auth | Required | Surplus | Read by | Note |
 | --- | --- | --- | --- | --- | --- | --- |
 | `about.find` | `GET /api/about` | public role with `find`, or an API token with `find` | 224 | 20 | server/api/about.get.ts (`publicAbout`) | Single type; the query is `ABOUT_POPULATE`. The frontend re-filters the body with its own allow-list, which this shape mirrors. |
-| `pages.find` | `GET /api/pages` | API token with `find`; no role | 249 | 209 | server/utils/pageSections.ts (`parsePage`) | Token only. The frontend asks for one page by `limit`, so the pagination is offset based. The query is `PAGE_POPULATE`, which names `url`, `alternativeText`, `width`, `height` and `mime` for each media, as `parsePage` reads them. `pageType`, `visibility`, `templateId` and `templateVersion` are the page settings of `withPageSettings` (#414): surplus until the frontend reads them; `visibility` is a component (`inMenu`, `inSitemap`, `noindex`), returned only when the query populates it, which `PAGE_POPULATE` does not. `templateSamples` and `templateFixed` are private and never returned. |
+| `pages.find` | `GET /api/pages` | API token with `find`; no role | 249 | 212 | server/utils/pageSections.ts (`parsePage`) | Token only. The frontend asks for one page by `limit`, so the pagination is offset based. The query is `PAGE_POPULATE`, which names `url`, `alternativeText`, `width`, `height` and `mime` for each media, as `parsePage` reads them. `pageType`, `visibility`, `templateId` and `templateVersion` are the page settings of `withPageSettings` (#414): surplus until the frontend reads them; `visibility` is a component (`inMenu`, `inSitemap`, `noindex`), returned only when the query populates it, which `PAGE_POPULATE` does not. `templateSamples` and `templateFixed` are private and never returned. |
 | `pages.slugs` | `GET /api/pages?fields[]=slug` | API token with `find`; no role | 5 | 5 | modules/static-routes.ts | Token only. Strapi adds `id` and `documentId` whatever `fields` says. |
 
 #### `about.find`
@@ -325,7 +325,7 @@ V15.3.1 is met with an accepted risk: the surplus fields below remain, and nothi
 | `data.sections[section.testimonials].items.logo` | as shared `media-page` | as shared `media-page` |
 | `data.sections[section.pricing]` | `__component`, `group`, `variant`, `title`, `text`, `plans` | `id`, `blockId`, `eyebrow`, `anchor`, `tone`, `align`, `iconStyle` |
 | `data.sections[section.pricing].group` | as shared `section-group` | as shared `section-group` |
-| `data.sections[section.pricing].plans` | `name`, `price`, `period`, `features`, `link`, `recommended` | `id`, `itemId` |
+| `data.sections[section.pricing].plans` | `name`, `price`, `period`, `features`, `link`, `recommended` | `currency`, `priceNote`, `highlightLabel`, `id`, `itemId` |
 | `data.sections[section.pricing].plans.link` | as shared `link-section` | as shared `link-section` |
 | `data.sections[section.faq]` | `__component`, `group`, `variant`, `title`, `items` | `id`, `blockId`, `eyebrow`, `anchor`, `tone`, `align` |
 | `data.sections[section.faq].group` | as shared `section-group` | as shared `section-group` |

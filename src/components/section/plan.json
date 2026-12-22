@@ -33,6 +33,27 @@
     "recommended": {
       "type": "boolean",
       "default": false
+    },
+    "featureItems": {
+      "type": "component",
+      "repeatable": true,
+      "component": "section.plan-feature"
+    },
+    "prices": {
+      "type": "component",
+      "repeatable": true,
+      "component": "section.plan-price"
+    },
+    "currency": {
+      "type": "string",
+      "regex": "^[A-Z]{3}$",
+      "description": "ISO 4217 code, such as COP or EUR"
+    },
+    "priceNote": {
+      "type": "string"
+    },
+    "highlightLabel": {
+      "type": "string"
     }
   }
 }
