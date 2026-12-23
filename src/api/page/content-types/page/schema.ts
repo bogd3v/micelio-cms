@@ -72,6 +72,7 @@ const schema = withPageSettings({
         'shared.rich-text',
         'shared.code',
         'shared.table',
+        'shared.callout',
         'section.gallery',
         'section.scene',
         'section.reusable',

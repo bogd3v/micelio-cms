@@ -535,6 +535,16 @@ export function showcaseSections(locale: DemoLocale, media: ShowcaseMedia): Show
       headerColumn: true,
     },
     {
+      __component: 'shared.callout',
+      kind: 'tip',
+      title: t('Before you sow', 'Antes de sembrar'),
+      body: t(
+        'Water the soil **the day before**, not after.',
+        'Riega la tierra **el día antes**, no después.'
+      ),
+      icon: 'leaf',
+    },
+    {
       __component: 'section.gallery',
       variant: 'grid',
       title: t('Through the year', 'A lo largo del año'),
