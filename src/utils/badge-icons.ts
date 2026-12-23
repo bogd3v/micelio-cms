@@ -7,35 +7,49 @@
 import { REUSABLE_BLOCK_UID } from '@micelio/strapi-plugin-core/strapi-server'
 import type { Core, UID } from '@strapi/strapi'
 import { errors } from '@strapi/utils'
-import { PAGE_UID } from '../constants/uids'
+import { ABOUT_UID, PAGE_UID } from '../constants/uids'
 import { listOf, optionalMember, propertyOf } from './shape'
 
-/** The block whose items carry `badges`. */
-const FEATURE_GRID = 'section.feature-grid'
-/** A dynamic zone that may hold it. */
+/** The list whose entries carry `badges`, by the block that has one. */
+const LISTS: Record<string, string> = {
+  'section.feature-grid': 'items',
+  'about.projects': 'projects',
+}
+/** A dynamic zone that may hold such a block. */
 type Zone = 'sections' | 'blocks'
-/** The dynamic zone that may hold it, by content type. */
-const ZONES: Record<string, Zone> = { [PAGE_UID]: 'sections', [REUSABLE_BLOCK_UID]: 'blocks' }
+/** The dynamic zone that may hold one, by content type. */
+const ZONES: Record<string, Zone> = {
+  [PAGE_UID]: 'sections',
+  [REUSABLE_BLOCK_UID]: 'blocks',
+  [ABOUT_UID]: 'blocks',
+}
 /** The actions that write `data`; `clone` takes it too (the Content Manager's duplicate). */
 const WRITE_ACTIONS: ReadonlySet<string> = new Set(['create', 'update', 'clone'])
 
-/** The blocks of every stored draft of a document, with the badges of its feature grids. */
+/**
+ * The blocks of every stored draft of a document (of every row, for a type without drafts, such as
+ * the About page), with the badges of the lists in `LISTS`.
+ */
 async function storedBlocks(
   strapi: Core.Strapi,
   uid: UID.ContentType,
   zone: Zone,
   documentId: unknown
 ): Promise<unknown[]> {
-  const zoneAttribute = optionalMember(strapi.contentType(uid).attributes, zone)
+  const contentType = strapi.contentType(uid)
+  const zoneAttribute = optionalMember(contentType.attributes, zone)
   const components = listOf(propertyOf(zoneAttribute, 'components', uid), uid)
   const badges = { populate: { customIcon: { select: ['id'] } } }
-  const grid = { populate: { items: { populate: { badges } } } }
   // Every component is named, so a block keeps its position in the zone.
   const on = Object.fromEntries(
-    components.map((name) => [String(name), name === FEATURE_GRID ? grid : {}])
+    components.map(String).map((name) => {
+      const list = LISTS[name]
+      return [name, list ? { populate: { [list]: { populate: { badges } } } } : {}]
+    })
   )
   const drafts: unknown[] = await strapi.db.query(uid).findMany({
-    where: { documentId, publishedAt: null },
+    // Strapi stamps `publishedAt` on the rows of a type without drafts.
+    where: { documentId, ...(contentType.options?.draftAndPublish && { publishedAt: null }) },
     populate: { [zone]: { on } },
   })
   return drafts.map((draft) => propertyOf(draft, zone, uid) ?? [])
@@ -50,14 +64,16 @@ async function assertBadgeIconsExclusive(
 ): Promise<void> {
   for (const blocks of await storedBlocks(strapi, uid, zone, documentId)) {
     for (const [blockIndex, block] of listOf(blocks, uid).entries()) {
-      const items = listOf(propertyOf(block, 'items', uid) ?? [], uid)
+      const list = LISTS[String(propertyOf(block, '__component', uid))]
+      if (!list) continue
+      const items = listOf(propertyOf(block, list, uid) ?? [], uid)
       for (const [itemIndex, item] of items.entries()) {
         const badges = listOf(propertyOf(item, 'badges', uid) ?? [], uid)
         const badgeIndex = badges.findIndex(
           (badge) => propertyOf(badge, 'icon', uid) && propertyOf(badge, 'customIcon', uid)
         )
         if (badgeIndex === -1) continue
-        const path = [zone, blockIndex, 'items', itemIndex, 'badges', badgeIndex]
+        const path = [zone, blockIndex, list, itemIndex, 'badges', badgeIndex]
         const field = [...path, 'customIcon'].map(String)
         const message = `A badge takes an icon or a custom icon, not both (${field.join('.')})`
         throw new errors.ValidationError(message, {
@@ -69,9 +85,9 @@ async function assertBadgeIconsExclusive(
 }
 
 /**
- * Registers the Document Service middleware that refuses a save of a page or of
- * a reusable block that leaves a badge with both an `icon` and a `customIcon`,
- * drafts included.
+ * Registers the Document Service middleware that refuses a save of a page, of a
+ * reusable block or of the About page that leaves a badge with both an `icon`
+ * and a `customIcon`, drafts included.
  *
  * @remarks
  * It reads what Strapi stored instead of the data it was sent: a media value has

@@ -133,6 +133,7 @@ export interface AboutProject extends Struct.ComponentSchema {
     icon: 'code'
   }
   attributes: {
+    badges: Schema.Attribute.Component<'shared.badge', true>
     description: Schema.Attribute.Text
     eyebrow: Schema.Attribute.String
     facts: Schema.Attribute.Component<'about.fact', true>
