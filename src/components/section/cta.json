@@ -39,6 +39,11 @@
       "repeatable": false,
       "component": "section.link"
     },
+    "media": {
+      "type": "media",
+      "multiple": false,
+      "allowedTypes": ["images"]
+    },
     "tone": {
       "type": "enumeration",
       "enum": ["default", "raised", "accent"],
