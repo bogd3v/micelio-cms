@@ -143,7 +143,8 @@ export default {
       return next()
     })
 
-    // Rejects a badge with both an icon and a custom icon, in a page and in a reusable block.
+    // Rejects a badge with both an icon and a custom icon, in a page, a reusable block and the
+    // About page.
     refuseBadgesWithBothIcons(strapi)
 
     // Rejects incomplete accent overrides, two overrides for one mode, an unknown timezone

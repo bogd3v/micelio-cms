@@ -330,6 +330,10 @@ export async function seedSite(
               description: 'Description',
               facts: [{ label: 'Year', value: '2026', mono: false }],
               stack: [{ name: 'Vue' }],
+              badges: [
+                { label: 'Badge', icon: 'rocket', url: '/b' },
+                { label: 'Mark', customIcon: cover },
+              ],
               links: [link],
               featured: true,
               visual: 'palette',

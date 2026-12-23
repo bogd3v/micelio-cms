@@ -30,6 +30,11 @@
       "repeatable": true,
       "component": "shared.tech-item"
     },
+    "badges": {
+      "type": "component",
+      "repeatable": true,
+      "component": "shared.badge"
+    },
     "links": {
       "type": "component",
       "repeatable": true,
