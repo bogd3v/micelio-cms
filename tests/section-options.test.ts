@@ -88,19 +88,35 @@ describe('section components offer tone and align', () => {
         'shared.rich-text',
         'shared.code',
         'shared.table',
+        'shared.callout',
         'section.reusable',
       ].sort()
     )
   })
 })
 
-// `iconStyle` (ADR-0021 of micelio, section 1): offered by every block whose schema holds an icon
-// field and by no other. The four below hold one through the icon of their `section.link` (#559).
-const WITH_ICON = ['hero', 'media-showcase', 'cta', 'pricing']
+// `iconStyle` (ADR-0021 of micelio, section 1): offered by the blocks whose schema holds an icon
+// field and by no other. The four sections hold one through the icon of their `section.link` (#559),
+// `shared.callout` its own (#464). `section.feature-grid` holds icon fields too and gains the option
+// in the fourth pull request of #461.
+const WITH_ICON = [
+  'section.hero',
+  'section.media-showcase',
+  'section.cta',
+  'section.pricing',
+  'shared.callout',
+]
+
+/** The schema file of a component. */
+function fileOf(uid: string): string {
+  const [category, name] = uid.split('.')
+  const folder = path.join(process.cwd(), 'src', 'components', present(category, 'category'))
+  return path.join(folder, `${name}.json`)
+}
 
 describe('sections with an icon field offer iconStyle', () => {
-  it.each(WITH_ICON)('section.%s has iconStyle outline or filled, default outline', (name) => {
-    expect(attributes(name).iconStyle).toEqual({
+  it.each(WITH_ICON)('%s has iconStyle outline or filled, default outline', (uid) => {
+    expect(attributesOf(fileOf(uid)).iconStyle).toEqual({
       type: 'enumeration',
       enum: ['outline', 'filled'],
       default: 'outline',
@@ -112,19 +128,10 @@ describe('sections with an icon field offer iconStyle', () => {
       (pageSchema.attributes as unknown as Record<string, { components: string[] }>).sections,
       'page.sections'
     ).components
-    const others = zone.filter((uid) => !WITH_ICON.map((name) => `section.${name}`).includes(uid))
+    const others = zone.filter((uid) => !WITH_ICON.includes(uid))
     expect(others).toHaveLength(zone.length - WITH_ICON.length)
     for (const uid of others) {
-      const [category, name] = uid.split('.')
-      const file = path.join(
-        process.cwd(),
-        'src',
-        'components',
-        present(category, 'category'),
-        `${name}.json`
-      )
-      const attrs = attributesOf(file)
-      expect([uid, 'iconStyle' in attrs]).toEqual([uid, false])
+      expect([uid, 'iconStyle' in attributesOf(fileOf(uid))]).toEqual([uid, false])
     }
   })
 })

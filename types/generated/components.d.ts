@@ -1025,6 +1025,26 @@ export interface SharedBadge extends Struct.ComponentSchema {
   }
 }
 
+export interface SharedCallout extends Struct.ComponentSchema {
+  collectionName: 'components_shared_callouts'
+  info: {
+    description: 'A note, tip or warning that stands out from the text: its kind, an optional title and icon, and Markdown without headings'
+    displayName: 'Callout'
+    icon: 'information'
+  }
+  attributes: {
+    blockId: Schema.Attribute.String
+    body: Schema.Attribute.RichText & Schema.Attribute.Required
+    icon: Schema.Attribute.String & Schema.Attribute.CustomField<'plugin::micelio.icon'>
+    iconStyle: Schema.Attribute.Enumeration<['outline', 'filled']> &
+      Schema.Attribute.DefaultTo<'outline'>
+    kind: Schema.Attribute.Enumeration<['note', 'tip', 'warning', 'danger']> &
+      Schema.Attribute.Required &
+      Schema.Attribute.DefaultTo<'note'>
+    title: Schema.Attribute.String
+  }
+}
+
 export interface SharedCode extends Struct.ComponentSchema {
   collectionName: 'components_shared_codes'
   info: {
@@ -1535,6 +1555,7 @@ declare module '@strapi/strapi' {
       'section.testimonial': SectionTestimonial
       'section.testimonials': SectionTestimonials
       'shared.badge': SharedBadge
+      'shared.callout': SharedCallout
       'shared.code': SharedCode
       'shared.image-credit': SharedImageCredit
       'shared.media': SharedMedia
