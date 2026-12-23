@@ -12,6 +12,7 @@ import { ensureEditorRole } from './migrations/editor-role'
 import { applyAccountSettings } from './migrations/account-settings'
 import { migrateSliderItems } from './migrations/slider-items'
 import { migrateGallerySlider } from './migrations/gallery-slider'
+import { migrateHeroBackground } from './migrations/hero-background'
 import { fillBlockIds } from './migrations/block-ids'
 import { migrateRichTextToProse } from './migrations/prose'
 import { reportNewsletterConsent } from './migrations/newsletter-consent'
@@ -245,6 +246,11 @@ export default {
       strapi.log.info(
         `[gallery] moved the images of ${galleries.galleries} galleries into items, emptied the images of ${galleries.emptied} that already had items, and turned ${galleries.sliders} sliders into galleries`
       )
+    }
+
+    const heroes = await migrateHeroBackground(strapi)
+    if (heroes > 0) {
+      strapi.log.info(`[hero] moved the media of ${heroes} full-bleed heroes to their background`)
     }
 
     // Before the block ids: a migrated entry keeps its blockId, and one that had none gets it next.

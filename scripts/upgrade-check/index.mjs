@@ -1,7 +1,8 @@
 // A scripted upgrade check (bogd3v/micelio-cms#369): starts a released image on PostgreSQL with the
 // demo content, counts rows and permissions, restarts the same database under the image to test,
 // counts again and fails when a count fell, or when the default site does not carry the name, theme pin
-// and fediverse username of the single type `site-setting` (bogd3v/micelio-cms#415). docs/architecture/testing.md ("Upgrade check").
+// and fediverse username of the single type `site-setting` (bogd3v/micelio-cms#415), or when a `full-bleed` hero
+// stored with `media` does not have it as its `background` (bogd3v/micelio-cms#460). docs/architecture/testing.md ("Upgrade check").
 //
 //   npm run test:upgrade [-- --allow-drop <name>]...
 //
@@ -14,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { compareCounts, contentTablesSql, formatTable, LIST_TABLES_SQL, parseCounts, PERMISSIONS_SQL, readCollectionNames, trackedTables } from './counts.mjs';
 import { compareIdentity, comparesSingleType, formatIdentity, parseIdentity, SEED_PROFILE_SQL, SITE_IDENTITY_SQL } from './site-copy.mjs';
+import { compareHeroShapes, HERO_SHAPES_SQL, OLD_SHAPE, SEED_HERO_SQL } from './hero.mjs';
 import { ACTOR_PATH, FEDIVERSE_COUNTS_SQL, FEDIVERSE_ENV, GRANT_ROWS, KEY_ROW, SEED_FEDIVERSE_SQL, SEEDED_FEDIVERSE } from './fediverse.mjs';
 import { docker, interrupt, removeRun, runLabel, waitFor } from './docker.mjs';
 
@@ -166,6 +168,10 @@ async function main() {
     await docker(['rm', first]);
     // The released image's queue is stopped: seed what must survive, then count it.
     await psql(ctx, SEED_FEDIVERSE_SQL);
+    // The shape of a hero before `0.12`: a `full-bleed` hero that keeps its background in `media`.
+    await psql(ctx, SEED_HERO_SQL);
+    const heroesBefore = parseCounts(await psql(ctx, HERO_SHAPES_SQL));
+    if (!heroesBefore.get(OLD_SHAPE)) throw new Error(`The released image left no hero to make ${OLD_SHAPE}; the check of the hero's background would prove nothing`);
     log('counting rows before the upgrade');
     const before = await countAll(ctx);
     const empty = [...SEEDED, ...SEEDED_FEDIVERSE, KEY_ROW, ...GRANT_ROWS].filter((name) => !before.get(name));
@@ -196,11 +202,18 @@ async function main() {
       console.error(`[upgrade-check] FAILED: the default site differs from the site settings in ${differences.map((d) => `${d.locale}.${d.field}`).join(', ')}`);
       process.exitCode = 1;
     }
+    const heroes = compareHeroShapes(heroesBefore, parseCounts(await psql(ctx, HERO_SHAPES_SQL)));
+    if (heroes.length > 0) {
+      console.error(`[upgrade-check] FAILED: the heroes differ from what the hero background migration leaves: ${heroes.map((row) => `${row.name} before ${row.before}, expected ${row.expected}, after ${row.after}`).join('; ')}`);
+      process.exitCode = 1;
+    } else {
+      log(`heroes: the ${heroesBefore.get(OLD_SHAPE)} full-bleed heroes stored with media have it as their background, and every other hero kept its shape`);
+    }
     const dropped = rows.filter((row) => row.dropped).map((row) => row.name);
     if (dropped.length > 0) {
       console.error(`[upgrade-check] FAILED: ${dropped.length} count(s) decreased: ${dropped.join(', ')}`);
       process.exitCode = 1;
-    } else if (differences.length === 0) {
+    } else if (differences.length === 0 && heroes.length === 0) {
       log(copiesSingleType ? 'OK: no count decreased, and the default site carries the name, theme pin and fediverse username of the site settings' : 'OK: no count decreased');
     }
   } finally {
