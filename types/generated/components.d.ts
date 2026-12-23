@@ -416,6 +416,7 @@ export interface SectionCta extends Struct.ComponentSchema {
     group: Schema.Attribute.Component<'section.group', false>
     iconStyle: Schema.Attribute.Enumeration<['outline', 'filled']> &
       Schema.Attribute.DefaultTo<'outline'>
+    media: Schema.Attribute.Media<'images'>
     primaryLink: Schema.Attribute.Component<'section.link', false>
     secondaryLink: Schema.Attribute.Component<'section.link', false>
     text: Schema.Attribute.Text

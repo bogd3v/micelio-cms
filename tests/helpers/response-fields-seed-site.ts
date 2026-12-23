@@ -192,6 +192,7 @@ export async function seedSite(
           variant: 'card',
           title: 'CTA',
           text: 'CTA text',
+          media: cover,
           primaryLink: { label: 'Go', url: '/a' },
           secondaryLink: { label: 'Other', url: '/b' },
         },
