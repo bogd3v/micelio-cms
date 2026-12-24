@@ -1313,6 +1313,47 @@ export interface SharedSlider extends Struct.ComponentSchema {
   }
 }
 
+export interface SharedStep extends Struct.ComponentSchema {
+  collectionName: 'components_shared_step_items'
+  info: {
+    description: 'One step: its title and text, and an optional icon and date'
+    displayName: 'Step'
+    icon: 'check'
+  }
+  attributes: {
+    date: Schema.Attribute.Date
+    icon: Schema.Attribute.String & Schema.Attribute.CustomField<'plugin::micelio.icon'>
+    itemId: Schema.Attribute.String
+    text: Schema.Attribute.Text & Schema.Attribute.Required
+    title: Schema.Attribute.String & Schema.Attribute.Required
+  }
+}
+
+export interface SharedSteps extends Struct.ComponentSchema {
+  collectionName: 'components_shared_steps'
+  info: {
+    description: 'An ordered list of steps, sometimes dated: a procedure or the history of a project'
+    displayName: 'Steps'
+    icon: 'bulletList'
+  }
+  attributes: {
+    blockId: Schema.Attribute.String
+    iconStyle: Schema.Attribute.Enumeration<['outline', 'filled']> &
+      Schema.Attribute.DefaultTo<'outline'>
+    items: Schema.Attribute.Component<'shared.step', true> &
+      Schema.Attribute.Required &
+      Schema.Attribute.SetMinMax<
+        {
+          min: 1
+        },
+        number
+      >
+    variant: Schema.Attribute.Enumeration<['numbered', 'timeline']> &
+      Schema.Attribute.Required &
+      Schema.Attribute.DefaultTo<'numbered'>
+  }
+}
+
 export interface SharedTable extends Struct.ComponentSchema {
   collectionName: 'components_shared_tables'
   info: {
@@ -1567,6 +1608,8 @@ declare module '@strapi/strapi' {
       'shared.seo': SharedSeo
       'shared.slide': SharedSlide
       'shared.slider': SharedSlider
+      'shared.step': SharedStep
+      'shared.steps': SharedSteps
       'shared.table': SharedTable
       'shared.table-column': SharedTableColumn
       'shared.table-row': SharedTableRow

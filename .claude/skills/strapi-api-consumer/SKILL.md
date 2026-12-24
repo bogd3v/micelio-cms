@@ -59,6 +59,7 @@ populate: {
       'shared.code': true,
       'shared.table': { populate: '*' },
       'shared.callout': true,
+      'shared.steps': { populate: { items: true } },
       'shared.playground': true,
     },
   },
@@ -76,6 +77,8 @@ Code blocks (`shared.code`, in article `blocks` and page `sections`) are code th
 Tables (`shared.table`, in article `blocks` and page `sections`) are a table of data: `caption`, `columns` (each a `label` and an `align`, `start` or `center`, or `null`), `rows` (each `cells`, a list of strings, one per column in the order of the columns) and `headerColumn` (`true` when the first column is a header, or `null`). The columns and rows are components, so `'shared.table': { populate: '*' }` returns them.
 
 Callouts (`shared.callout`, in article `blocks` and page `sections`) are a note beside the text: `kind` (`note`, `tip`, `warning` or `danger`), `title` (or `null`), `body` (Markdown), `icon` (a name of the icon catalogue, or `null`) and `iconStyle` (`outline` or `filled`). They have no nested fields, so `'shared.callout': true` returns them whole. Show the kind as text, not only as a colour.
+
+Steps (`shared.steps`, in article `blocks` and page `sections`) are an ordered list: `variant` (`numbered` or `timeline`), `items` (each a `title`, a `text`, an `icon`, a name of the icon catalogue or `null`, and a `date`, `YYYY-MM-DD` or `null`) in the order to show them (show the `date` in the `timeline` variant only), and `iconStyle` (`outline` or `filled`), one for every step. The steps are components, so `'shared.steps': { populate: { items: true } }` returns them.
 
 ## Filtering, sorting, and pagination
 

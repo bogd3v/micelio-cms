@@ -545,6 +545,24 @@ export function showcaseSections(locale: DemoLocale, media: ShowcaseMedia): Show
       icon: 'leaf',
     },
     {
+      __component: 'shared.steps',
+      variant: 'numbered',
+      items: [
+        {
+          title: t('Prepare the bed', 'Prepara el bancal'),
+          text: t(
+            'Loosen the soil and mix in compost.',
+            'Afloja la tierra y mézclala con compost.'
+          ),
+          icon: 'leaf',
+        },
+        {
+          title: t('Sow the seeds', 'Siembra las semillas'),
+          text: t('Cover them with a thin layer of soil.', 'Cúbrelas con una capa fina de tierra.'),
+        },
+      ],
+    },
+    {
       __component: 'section.gallery',
       variant: 'grid',
       title: t('Through the year', 'A lo largo del año'),

@@ -92,6 +92,7 @@
         "shared.quote",
         "shared.rich-text",
         "shared.slider",
+        "shared.steps",
         "shared.table",
         "section.gallery"
       ]
