@@ -73,6 +73,7 @@ const schema = withPageSettings({
         'shared.code',
         'shared.table',
         'shared.callout',
+        'shared.steps',
         'section.gallery',
         'section.scene',
         'section.reusable',

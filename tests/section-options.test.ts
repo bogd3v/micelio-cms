@@ -89,6 +89,7 @@ describe('section components offer tone and align', () => {
         'shared.code',
         'shared.table',
         'shared.callout',
+        'shared.steps',
         'section.reusable',
       ].sort()
     )
@@ -97,14 +98,15 @@ describe('section components offer tone and align', () => {
 
 // `iconStyle` (ADR-0021 of micelio, section 1): offered by the blocks whose schema holds an icon
 // field and by no other. The four sections hold one through the icon of their `section.link` (#559),
-// `shared.callout` its own (#464). `section.feature-grid` holds icon fields too and gains the option
-// in the fourth pull request of #461.
+// `shared.callout` its own (#464) and `shared.steps` one per step (#466). `section.feature-grid` holds
+// icon fields too and gains the option in the fourth pull request of #461.
 const WITH_ICON = [
   'section.hero',
   'section.media-showcase',
   'section.cta',
   'section.pricing',
   'shared.callout',
+  'shared.steps',
 ]
 
 /** The schema file of a component. */
