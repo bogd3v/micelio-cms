@@ -101,6 +101,7 @@ Use the shared components in `src/components/shared/`:
 - `shared.table` — table of data (article `blocks` and page `sections`): `caption`, `columns` (repeatable `shared.table-column`: `label`, `align` `start` | `center`), `rows` (repeatable `shared.table-row`: `cells`, a JSON list of strings, one per column), `headerColumn` (boolean)
 - `shared.callout` — note, tip or warning beside the text (article `blocks` and page `sections`): `kind` (`note` | `tip` | `warning` | `danger`, default `note`), `title`, `body` (Markdown without headings), `icon` (a name of the icon catalogue), `iconStyle` (`outline` | `filled`, default `outline`), stored and not rendered until micelio reads it (#464)
 - `shared.steps` — ordered list of steps, sometimes dated (article `blocks` and page `sections`): `variant` (`numbered` | `timeline`, default `numbered`), `items` (repeatable `shared.step`: `title`, `text`, `icon`, a name of the icon catalogue, and `date`), `iconStyle` (`outline` | `filled`, default `outline`), stored and not rendered until micelio reads it (#466)
+- `shared.tabs` — panels of Markdown behind a row of labels (article `blocks` and page `sections`): `variant` (`tabs` | `pills`, default `tabs`), `items` (repeatable `shared.tab`: `label`, `body`, Markdown without headings, and `icon`, a name of the icon catalogue), `iconStyle` (`outline` | `filled`, default `outline`), stored and not rendered until micelio reads it (#465)
 - `shared.badge` — short label (the `badges` of a `section.feature-item` and of an `about.project`, where they are stored and not rendered until micelio reads them, next to `stack`, #472): `label`, `icon` (a name of the icon catalogue) or `customIcon` (a brand's own mark), never both (`src/utils/badge-icons.ts`), `url`; the content API returns `customIcon` when the zone is asked with fragments (`sections.on['section.feature-grid']` > `items` > `badges` > `customIcon` is 3 levels, the zone at the top being none; `docs/architecture/pages.md`)
 - `section.plan` — a plan of a `section.pricing`: `features` (one per line), `price` and `period`, which the frontend renders today, and `featureItems` (repeatable `section.plan-feature`: `text`, `included`, `icon`), `prices` (repeatable `section.plan-price`: `period` `month` | `year` | `once`, `amount`), `currency` (ISO 4217, no default), `priceNote` and `highlightLabel`, stored and not rendered until micelio reads them (#469)
 - `section.media-showcase` — an image or video with text: `variant`, `title`, `text`, `media` and `link`, which the frontend renders today, and `eyebrow` and `bullets` (repeatable `section.media-bullet`: `text`, `icon`), stored and not rendered until micelio reads them (#463)
@@ -125,7 +126,8 @@ Example dynamic zone on a new content type:
     "shared.quote",
     "shared.rich-text",
     "shared.steps",
-    "shared.table"
+    "shared.table",
+    "shared.tabs"
   ]
 }
 ```
@@ -144,7 +146,7 @@ Example dynamic zone on a new content type:
 
 ## Pages and the section catalog
 
-`page` builds landing pages from `section.*` components (`src/components/section/`); `page.sections` also allows `shared.rich-text`, the Markdown block that articles use (`prose`), `shared.code`, the code block, `shared.table`, the table, `shared.callout`, the callout, and `shared.steps`, the steps; `section.rich-text` is retired (#445): a save that sends it is refused and its content moves to `shared.rich-text` on boot (`docs/architecture/pages.md`); the catalog is a contract with every theme (micelio ADR 0005 §11). To add a section or a variant: add the component (semantic fields only; `variant` as an `enumeration` with a `default` and `required`), add it to `page.sections`, and the frontend component, `/_theme` and every installed theme must follow in micelio. Give repeatable item components their own `collectionName` when it would collide with a section's (`components_section_testimonial_items`). Drafts may be incomplete: Strapi applies `required`, `min`/`max` and `regex` on publish.
+`page` builds landing pages from `section.*` components (`src/components/section/`); `page.sections` also allows `shared.rich-text`, the Markdown block that articles use (`prose`), `shared.code`, the code block, `shared.table`, the table, `shared.callout`, the callout, `shared.steps`, the steps, and `shared.tabs`, the tabs; `section.rich-text` is retired (#445): a save that sends it is refused and its content moves to `shared.rich-text` on boot (`docs/architecture/pages.md`); the catalog is a contract with every theme (micelio ADR 0005 §11). To add a section or a variant: add the component (semantic fields only; `variant` as an `enumeration` with a `default` and `required`), add it to `page.sections`, and the frontend component, `/_theme` and every installed theme must follow in micelio. Give repeatable item components their own `collectionName` when it would collide with a section's (`components_section_testimonial_items`). Drafts may be incomplete: Strapi applies `required`, `min`/`max` and `regex` on publish.
 
 ## Verification
 

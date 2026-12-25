@@ -94,6 +94,7 @@
         "shared.slider",
         "shared.steps",
         "shared.table",
+        "shared.tabs",
         "section.gallery"
       ]
     },

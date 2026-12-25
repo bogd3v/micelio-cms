@@ -532,6 +532,7 @@ export interface ApiArticleArticle extends Struct.CollectionTypeSchema {
         'shared.slider',
         'shared.steps',
         'shared.table',
+        'shared.tabs',
         'section.gallery',
       ]
     > &
@@ -758,6 +759,7 @@ export interface ApiPagePage extends Struct.CollectionTypeSchema {
         'shared.table',
         'shared.callout',
         'shared.steps',
+        'shared.tabs',
         'section.gallery',
         'section.scene',
         'section.reusable',

@@ -9,23 +9,20 @@ import { frontendBaseUrl } from '../utils/frontend-url'
 import { callMethod, isRecord, listOf } from '../utils/shape'
 import { fieldOf } from './stored-value'
 import {
-  coverSvg,
   DEMO_ABOUT,
   DEMO_ARTICLES,
   DEMO_AUTHOR,
   DEMO_CATEGORIES,
   DEMO_LOCALES,
-  DEMO_LOGO_SVG,
   DEMO_SHOWCASE_SLUG,
   DEMO_SITE,
   DEMO_SOCIAL_LINKS,
   DEMO_TAGS,
-  iconSvg,
   showcaseSections,
-  triangleGltf,
   type DemoLocale,
   type ShowcaseMedia,
 } from './demo/content'
+import { coverSvg, DEMO_LOGO_SVG, iconSvg, triangleGltf } from './demo/graphics'
 
 const CATEGORY_UID = 'plugin::micelio.category'
 const TAG_UID = 'plugin::micelio.tag'
