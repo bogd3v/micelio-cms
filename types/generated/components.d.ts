@@ -1354,6 +1354,21 @@ export interface SharedSteps extends Struct.ComponentSchema {
   }
 }
 
+export interface SharedTab extends Struct.ComponentSchema {
+  collectionName: 'components_shared_tab_items'
+  info: {
+    description: 'One tab: its label, the text of its panel in Markdown without headings, and an optional icon'
+    displayName: 'Tab'
+    icon: 'file'
+  }
+  attributes: {
+    body: Schema.Attribute.RichText & Schema.Attribute.Required
+    icon: Schema.Attribute.String & Schema.Attribute.CustomField<'plugin::micelio.icon'>
+    itemId: Schema.Attribute.String
+    label: Schema.Attribute.String & Schema.Attribute.Required
+  }
+}
+
 export interface SharedTable extends Struct.ComponentSchema {
   collectionName: 'components_shared_tables'
   info: {
@@ -1394,6 +1409,31 @@ export interface SharedTableRow extends Struct.ComponentSchema {
   attributes: {
     cells: Schema.Attribute.JSON
     itemId: Schema.Attribute.String
+  }
+}
+
+export interface SharedTabs extends Struct.ComponentSchema {
+  collectionName: 'components_shared_tabs'
+  info: {
+    description: 'Panels of text behind a row of labels: the same procedure per platform, or the same code per language'
+    displayName: 'Tabs'
+    icon: 'apps'
+  }
+  attributes: {
+    blockId: Schema.Attribute.String
+    iconStyle: Schema.Attribute.Enumeration<['outline', 'filled']> &
+      Schema.Attribute.DefaultTo<'outline'>
+    items: Schema.Attribute.Component<'shared.tab', true> &
+      Schema.Attribute.Required &
+      Schema.Attribute.SetMinMax<
+        {
+          min: 1
+        },
+        number
+      >
+    variant: Schema.Attribute.Enumeration<['tabs', 'pills']> &
+      Schema.Attribute.Required &
+      Schema.Attribute.DefaultTo<'tabs'>
   }
 }
 
@@ -1610,9 +1650,11 @@ declare module '@strapi/strapi' {
       'shared.slider': SharedSlider
       'shared.step': SharedStep
       'shared.steps': SharedSteps
+      'shared.tab': SharedTab
       'shared.table': SharedTable
       'shared.table-column': SharedTableColumn
       'shared.table-row': SharedTableRow
+      'shared.tabs': SharedTabs
       'shared.tech-item': SharedTechItem
       'shared.translation-credit': SharedTranslationCredit
       'site.accent-override': SiteAccentOverride

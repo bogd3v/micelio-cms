@@ -60,6 +60,7 @@ populate: {
       'shared.table': { populate: '*' },
       'shared.callout': true,
       'shared.steps': { populate: { items: true } },
+      'shared.tabs': { populate: { items: true } },
       'shared.playground': true,
     },
   },
@@ -79,6 +80,8 @@ Tables (`shared.table`, in article `blocks` and page `sections`) are a table of 
 Callouts (`shared.callout`, in article `blocks` and page `sections`) are a note beside the text: `kind` (`note`, `tip`, `warning` or `danger`), `title` (or `null`), `body` (Markdown), `icon` (a name of the icon catalogue, or `null`) and `iconStyle` (`outline` or `filled`). They have no nested fields, so `'shared.callout': true` returns them whole. Show the kind as text, not only as a colour.
 
 Steps (`shared.steps`, in article `blocks` and page `sections`) are an ordered list: `variant` (`numbered` or `timeline`), `items` (each a `title`, a `text`, an `icon`, a name of the icon catalogue or `null`, and a `date`, `YYYY-MM-DD` or `null`) in the order to show them (show the `date` in the `timeline` variant only), and `iconStyle` (`outline` or `filled`), one for every step. The steps are components, so `'shared.steps': { populate: { items: true } }` returns them.
+
+Tabs (`shared.tabs`, in article `blocks` and page `sections`) are panels of text, one per label: `variant` (`tabs` or `pills`), `items` (each a `label`, a `body`, Markdown, and an `icon`, a name of the icon catalogue or `null`) in the order to show them, and `iconStyle` (`outline` or `filled`), one for every tab. The tabs are components, so `'shared.tabs': { populate: { items: true } }` returns them. Without JavaScript, show every panel under its label.
 
 ## Filtering, sorting, and pagination
 
