@@ -1079,6 +1079,86 @@ export interface SharedCode extends Struct.ComponentSchema {
   }
 }
 
+export interface SharedComparison extends Struct.ComponentSchema {
+  collectionName: 'components_shared_comparisons'
+  info: {
+    description: 'Options side by side: one column per option, one row per feature'
+    displayName: 'Comparison'
+    icon: 'grid'
+  }
+  attributes: {
+    blockId: Schema.Attribute.String
+    columns: Schema.Attribute.Component<'shared.comparison-column', true> &
+      Schema.Attribute.Required &
+      Schema.Attribute.SetMinMax<
+        {
+          min: 1
+        },
+        number
+      >
+    rows: Schema.Attribute.Component<'shared.comparison-row', true> &
+      Schema.Attribute.Required &
+      Schema.Attribute.SetMinMax<
+        {
+          min: 1
+        },
+        number
+      >
+    variant: Schema.Attribute.Enumeration<['table', 'cards']> &
+      Schema.Attribute.Required &
+      Schema.Attribute.DefaultTo<'table'>
+  }
+}
+
+export interface SharedComparisonCell extends Struct.ComponentSchema {
+  collectionName: 'components_shared_comparison_cells'
+  info: {
+    description: 'What an option has of a feature: yes, no, partial, or the short text written in text'
+    displayName: 'Comparison cell'
+    icon: 'check'
+  }
+  attributes: {
+    text: Schema.Attribute.String
+    value: Schema.Attribute.Enumeration<['yes', 'no', 'partial', 'text']> &
+      Schema.Attribute.Required
+  }
+}
+
+export interface SharedComparisonColumn extends Struct.ComponentSchema {
+  collectionName: 'components_shared_comparison_columns'
+  info: {
+    description: 'An option of a comparison: its name, and whether it stands out'
+    displayName: 'Comparison column'
+    icon: 'grid'
+  }
+  attributes: {
+    highlighted: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<false>
+    itemId: Schema.Attribute.String
+    label: Schema.Attribute.String & Schema.Attribute.Required
+  }
+}
+
+export interface SharedComparisonRow extends Struct.ComponentSchema {
+  collectionName: 'components_shared_comparison_rows'
+  info: {
+    description: 'A feature of a comparison, with one cell per column, in the order of the columns'
+    displayName: 'Comparison row'
+    icon: 'grid'
+  }
+  attributes: {
+    cells: Schema.Attribute.Component<'shared.comparison-cell', true> &
+      Schema.Attribute.Required &
+      Schema.Attribute.SetMinMax<
+        {
+          min: 1
+        },
+        number
+      >
+    feature: Schema.Attribute.String & Schema.Attribute.Required
+    itemId: Schema.Attribute.String
+  }
+}
+
 export interface SharedImageCredit extends Struct.ComponentSchema {
   collectionName: 'components_shared_image_credits'
   info: {
@@ -1661,6 +1741,10 @@ declare module '@strapi/strapi' {
       'shared.badge': SharedBadge
       'shared.callout': SharedCallout
       'shared.code': SharedCode
+      'shared.comparison': SharedComparison
+      'shared.comparison-cell': SharedComparisonCell
+      'shared.comparison-column': SharedComparisonColumn
+      'shared.comparison-row': SharedComparisonRow
       'shared.image-credit': SharedImageCredit
       'shared.media': SharedMedia
       'shared.meta-social': SharedMetaSocial

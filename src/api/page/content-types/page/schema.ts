@@ -76,6 +76,7 @@ const schema = withPageSettings({
         'shared.steps',
         'shared.tabs',
         'shared.toc',
+        'shared.comparison',
         'section.gallery',
         'section.scene',
         'section.reusable',
