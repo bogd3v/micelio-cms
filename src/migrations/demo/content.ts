@@ -474,6 +474,31 @@ export function showcaseSections(locale: DemoLocale, media: ShowcaseMedia): Show
       headerColumn: true,
     },
     {
+      __component: 'shared.comparison',
+      variant: 'table',
+      columns: [
+        { label: t('In a pot', 'En maceta') },
+        { label: t('In the ground', 'En el suelo'), highlighted: true },
+      ],
+      rows: [
+        {
+          feature: t('Fits on a balcony', 'Cabe en un balcón'),
+          cells: [{ value: 'yes' }, { value: 'no' }],
+        },
+        {
+          feature: t('Survives a week without water', 'Aguanta una semana sin riego'),
+          cells: [{ value: 'no' }, { value: 'partial' }],
+        },
+        {
+          feature: t('Depth of soil', 'Profundidad de la tierra'),
+          cells: [
+            { value: 'text', text: '30 cm' },
+            { value: 'text', text: t('No limit', 'Sin límite') },
+          ],
+        },
+      ],
+    },
+    {
       __component: 'shared.callout',
       kind: 'tip',
       title: t('Before you sow', 'Antes de sembrar'),

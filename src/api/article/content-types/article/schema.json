@@ -96,6 +96,7 @@
         "shared.table",
         "shared.tabs",
         "shared.toc",
+        "shared.comparison",
         "section.gallery"
       ]
     },

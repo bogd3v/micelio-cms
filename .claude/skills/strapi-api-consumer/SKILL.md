@@ -62,6 +62,7 @@ populate: {
       'shared.steps': { populate: { items: true } },
       'shared.tabs': { populate: { items: true } },
       'shared.toc': true,
+      'shared.comparison': { populate: { columns: true, rows: { populate: { cells: true } } } },
       'shared.playground': true,
     },
   },
@@ -85,6 +86,8 @@ Steps (`shared.steps`, in article `blocks` and page `sections`) are an ordered l
 Tabs (`shared.tabs`, in article `blocks` and page `sections`) are panels of text, one per label: `variant` (`tabs` or `pills`), `items` (each a `label`, a `body`, Markdown, and an `icon`, a name of the icon catalogue or `null`) in the order to show them, and `iconStyle` (`outline` or `filled`), one for every tab. The tabs are components, so `'shared.tabs': { populate: { items: true } }` returns them. Without JavaScript, show every panel under its label.
 
 Tables of contents (`shared.toc`, in article `blocks` and page `sections`) hold no list: `title` (or `null`) and `depth` (`2` or `3`), the deepest heading level to show. A draft may hold a `depth` below `2` or none (`null`): use `3`. Build the links from the headings of the page. They have no nested fields, so `'shared.toc': true` returns them whole.
+
+Comparisons (`shared.comparison`, in article `blocks` and page `sections`) are options side by side: `variant` (`table` or `cards`), `columns` (each a `label` and `highlighted`) and `rows` (each a `feature` and its `cells`, one per column in the order of the columns). A cell has a `value`, `yes`, `no`, `partial` or `text`: show `text` only when the value is `text`, and show the other three as words in the page's language, not only as an icon or a colour. A `text` cell may hold no `text` (`null`), even when published: say so in words (such as "not specified"), never an empty cell. The cells are two levels down, so `populate: '*'` misses them: use `'shared.comparison': { populate: { columns: true, rows: { populate: { cells: true } } } }`.
 
 ## Filtering, sorting, and pagination
 
