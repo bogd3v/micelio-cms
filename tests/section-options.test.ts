@@ -91,6 +91,7 @@ describe('section components offer tone and align', () => {
         'shared.callout',
         'shared.steps',
         'shared.tabs',
+        'shared.toc',
         'section.reusable',
       ].sort()
     )

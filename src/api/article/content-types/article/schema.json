@@ -95,6 +95,7 @@
         "shared.steps",
         "shared.table",
         "shared.tabs",
+        "shared.toc",
         "section.gallery"
       ]
     },

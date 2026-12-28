@@ -61,6 +61,7 @@ populate: {
       'shared.callout': true,
       'shared.steps': { populate: { items: true } },
       'shared.tabs': { populate: { items: true } },
+      'shared.toc': true,
       'shared.playground': true,
     },
   },
@@ -82,6 +83,8 @@ Callouts (`shared.callout`, in article `blocks` and page `sections`) are a note 
 Steps (`shared.steps`, in article `blocks` and page `sections`) are an ordered list: `variant` (`numbered` or `timeline`), `items` (each a `title`, a `text`, an `icon`, a name of the icon catalogue or `null`, and a `date`, `YYYY-MM-DD` or `null`) in the order to show them (show the `date` in the `timeline` variant only), and `iconStyle` (`outline` or `filled`), one for every step. The steps are components, so `'shared.steps': { populate: { items: true } }` returns them.
 
 Tabs (`shared.tabs`, in article `blocks` and page `sections`) are panels of text, one per label: `variant` (`tabs` or `pills`), `items` (each a `label`, a `body`, Markdown, and an `icon`, a name of the icon catalogue or `null`) in the order to show them, and `iconStyle` (`outline` or `filled`), one for every tab. The tabs are components, so `'shared.tabs': { populate: { items: true } }` returns them. Without JavaScript, show every panel under its label.
+
+Tables of contents (`shared.toc`, in article `blocks` and page `sections`) hold no list: `title` (or `null`) and `depth` (`2` or `3`), the deepest heading level to show. A draft may hold a `depth` below `2` or none (`null`): use `3`. Build the links from the headings of the page. They have no nested fields, so `'shared.toc': true` returns them whole.
 
 ## Filtering, sorting, and pagination
 
