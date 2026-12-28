@@ -1449,6 +1449,29 @@ export interface SharedTechItem extends Struct.ComponentSchema {
   }
 }
 
+export interface SharedToc extends Struct.ComponentSchema {
+  collectionName: 'components_shared_tocs'
+  info: {
+    description: 'Links to the headings of the page, down to a depth. The list is built when the page renders, never stored'
+    displayName: 'Table of contents'
+    icon: 'bulletList'
+  }
+  attributes: {
+    blockId: Schema.Attribute.String
+    depth: Schema.Attribute.Integer &
+      Schema.Attribute.Required &
+      Schema.Attribute.SetMinMax<
+        {
+          max: 3
+          min: 2
+        },
+        number
+      > &
+      Schema.Attribute.DefaultTo<3>
+    title: Schema.Attribute.String
+  }
+}
+
 export interface SharedTranslationCredit extends Struct.ComponentSchema {
   collectionName: 'components_shared_translation_credits'
   info: {
@@ -1656,6 +1679,7 @@ declare module '@strapi/strapi' {
       'shared.table-row': SharedTableRow
       'shared.tabs': SharedTabs
       'shared.tech-item': SharedTechItem
+      'shared.toc': SharedToc
       'shared.translation-credit': SharedTranslationCredit
       'site.accent-override': SiteAccentOverride
       'site.author': SiteAuthor

@@ -442,6 +442,7 @@ export function showcaseSections(locale: DemoLocale, media: ShowcaseMedia): Show
       text: t('One email per season.', 'Un correo por temporada.'),
       buttonLabel: t('Subscribe', 'Suscribirme'),
     },
+    { __component: 'shared.toc', title: t('On this page', 'En esta página'), depth: 3 },
     {
       __component: 'shared.rich-text',
       body: t(
