@@ -63,6 +63,7 @@ populate: {
       'shared.tabs': { populate: { items: true } },
       'shared.toc': true,
       'shared.comparison': { populate: { columns: true, rows: { populate: { cells: true } } } },
+      'shared.changelog': { populate: { entries: { populate: { tags: true } } } },
       'shared.playground': true,
     },
   },
@@ -88,6 +89,8 @@ Tabs (`shared.tabs`, in article `blocks` and page `sections`) are panels of text
 Tables of contents (`shared.toc`, in article `blocks` and page `sections`) hold no list: `title` (or `null`) and `depth` (`2` or `3`), the deepest heading level to show. A draft may hold a `depth` below `2` or none (`null`): use `3`. Build the links from the headings of the page. They have no nested fields, so `'shared.toc': true` returns them whole.
 
 Comparisons (`shared.comparison`, in article `blocks` and page `sections`) are options side by side: `variant` (`table` or `cards`), `columns` (each a `label` and `highlighted`) and `rows` (each a `feature` and its `cells`, one per column in the order of the columns). A cell has a `value`, `yes`, `no`, `partial` or `text`: show `text` only when the value is `text`, and show the other three as words in the page's language, not only as an icon or a colour. A `text` cell may hold no `text` (`null`), even when published: say so in words (such as "not specified"), never an empty cell. The cells are two levels down, so `populate: '*'` misses them: use `'shared.comparison': { populate: { columns: true, rows: { populate: { cells: true } } } }`.
+
+Changelogs (`shared.changelog`, in article `blocks` and page `sections`) are release notes: `entries`, each with a `version`, a `date` (`YYYY-MM-DD`), a `title` and a `body` (Markdown), either of which may be `null`, and `tags`, a list that may be empty. A tag has a `value`, `added`, `changed`, `fixed`, `removed` or `security`: show it as a word in the page's language, and once if it is repeated. The entries come in the order the editor wrote them: sort them by `date` to show the newest first. The tags are two levels down, so `populate: '*'` misses them: use `'shared.changelog': { populate: { entries: { populate: { tags: true } } } }`.
 
 ## Filtering, sorting, and pagination
 

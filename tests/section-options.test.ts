@@ -93,6 +93,7 @@ describe('section components offer tone and align', () => {
         'shared.tabs',
         'shared.toc',
         'shared.comparison',
+        'shared.changelog',
         'section.reusable',
       ].sort()
     )

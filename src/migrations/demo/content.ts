@@ -7,7 +7,9 @@
 
 /** Locales the demo content is written in. */
 export type DemoLocale = 'en' | 'es'
-type Localized<T> = Record<DemoLocale, T>
+
+/** A value in every locale of the demo. */
+export type Localized<T> = Record<DemoLocale, T>
 
 /** `DemoLocale` values in the order the seed creates them. */
 export const DEMO_LOCALES: [DemoLocale, ...DemoLocale[]] = ['en', 'es']
@@ -29,54 +31,6 @@ export const DEMO_AUTHOR = { name: 'Alex Moreno', email: 'alex@example.com' }
 
 /** The demo's only link: Micelio itself, the project the visitor is trying. */
 export const DEMO_SOCIAL_LINKS = [{ network: 'github', url: 'https://github.com/bogd3v/micelio' }]
-
-/** A demo category, identified by `slug`, with its localized text. */
-export interface DemoCategory {
-  slug: string
-  /** Position in the category lists and, without `color`, the rank that picks the color. */
-  order: number
-  /** Shown in the places the theme reserves for the main categories. */
-  featured: boolean
-  /** Pins the color role (1 to 5) instead of following `order`. */
-  color?: number
-  text: Localized<{ name: string; description: string }>
-}
-
-/** Categories of the demo site. */
-export const DEMO_CATEGORIES: DemoCategory[] = [
-  {
-    slug: 'garden',
-    order: 1,
-    featured: true,
-    color: 2,
-    text: {
-      en: { name: 'Garden', description: 'Growing food on balconies, roofs and window sills.' },
-      es: { name: 'Huerta', description: 'Cultivar comida en balcones, terrazas y ventanas.' },
-    },
-  },
-  {
-    slug: 'kitchen',
-    order: 2,
-    featured: false,
-    text: {
-      en: { name: 'Kitchen', description: 'What to cook with what the garden gives.' },
-      es: { name: 'Cocina', description: 'Qué cocinar con lo que da la huerta.' },
-    },
-  },
-]
-
-/** A demo tag, identified by `slug`, with its localized name. */
-export interface DemoTag {
-  slug: string
-  name: Localized<string>
-}
-
-/** Tags of the demo site. */
-export const DEMO_TAGS: DemoTag[] = [
-  { slug: 'beginners', name: { en: 'Beginners', es: 'Principiantes' } },
-  { slug: 'compost', name: { en: 'Compost', es: 'Compost' } },
-  { slug: 'seasonal', name: { en: 'Seasonal', es: 'De temporada' } },
-]
 
 type Block =
   | { __component: 'shared.rich-text'; body: string }
@@ -495,6 +449,27 @@ export function showcaseSections(locale: DemoLocale, media: ShowcaseMedia): Show
             { value: 'text', text: '30 cm' },
             { value: 'text', text: t('No limit', 'Sin límite') },
           ],
+        },
+      ],
+    },
+    {
+      __component: 'shared.changelog',
+      entries: [
+        {
+          version: '1.1',
+          date: '2026-05-04',
+          title: t('A longer season', 'Una temporada más larga'),
+          body: t(
+            'Two beds have a cover now, and the watering table is **right for clay soil**.',
+            'Dos bancales tienen cubierta, y la tabla de riego es **correcta para suelo arcilloso**.'
+          ),
+          tags: [{ value: 'added' }, { value: 'fixed' }],
+        },
+        {
+          version: '1.0',
+          date: '2026-03-02',
+          title: t('First plan of the garden', 'Primer plan de la huerta'),
+          tags: [{ value: 'added' }],
         },
       ],
     },
