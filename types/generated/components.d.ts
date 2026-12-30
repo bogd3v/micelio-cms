@@ -1045,6 +1045,56 @@ export interface SharedCallout extends Struct.ComponentSchema {
   }
 }
 
+export interface SharedChangelog extends Struct.ComponentSchema {
+  collectionName: 'components_shared_changelogs'
+  info: {
+    description: 'Release notes: one entry per version, with its date and what changed'
+    displayName: 'Changelog'
+    icon: 'clock'
+  }
+  attributes: {
+    blockId: Schema.Attribute.String
+    entries: Schema.Attribute.Component<'shared.changelog-entry', true> &
+      Schema.Attribute.Required &
+      Schema.Attribute.SetMinMax<
+        {
+          min: 1
+        },
+        number
+      >
+  }
+}
+
+export interface SharedChangelogEntry extends Struct.ComponentSchema {
+  collectionName: 'components_shared_changelog_entries'
+  info: {
+    description: 'One version: its number and date, an optional title, its notes in Markdown without headings, and its tags'
+    displayName: 'Changelog entry'
+    icon: 'file'
+  }
+  attributes: {
+    body: Schema.Attribute.RichText
+    date: Schema.Attribute.Date & Schema.Attribute.Required
+    itemId: Schema.Attribute.String
+    tags: Schema.Attribute.Component<'shared.changelog-tag', true>
+    title: Schema.Attribute.String
+    version: Schema.Attribute.String & Schema.Attribute.Required
+  }
+}
+
+export interface SharedChangelogTag extends Struct.ComponentSchema {
+  collectionName: 'components_shared_changelog_tags'
+  info: {
+    description: 'A kind of change a version brings; add each kind once'
+    displayName: 'Changelog tag'
+    icon: 'priceTag'
+  }
+  attributes: {
+    value: Schema.Attribute.Enumeration<['added', 'changed', 'fixed', 'removed', 'security']> &
+      Schema.Attribute.Required
+  }
+}
+
 export interface SharedCode extends Struct.ComponentSchema {
   collectionName: 'components_shared_codes'
   info: {
@@ -1740,6 +1790,9 @@ declare module '@strapi/strapi' {
       'section.testimonials': SectionTestimonials
       'shared.badge': SharedBadge
       'shared.callout': SharedCallout
+      'shared.changelog': SharedChangelog
+      'shared.changelog-entry': SharedChangelogEntry
+      'shared.changelog-tag': SharedChangelogTag
       'shared.code': SharedCode
       'shared.comparison': SharedComparison
       'shared.comparison-cell': SharedComparisonCell

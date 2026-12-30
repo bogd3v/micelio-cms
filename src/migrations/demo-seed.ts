@@ -12,17 +12,16 @@ import {
   DEMO_ABOUT,
   DEMO_ARTICLES,
   DEMO_AUTHOR,
-  DEMO_CATEGORIES,
   DEMO_LOCALES,
   DEMO_SHOWCASE_SLUG,
   DEMO_SITE,
   DEMO_SOCIAL_LINKS,
-  DEMO_TAGS,
   showcaseSections,
   type DemoLocale,
   type ShowcaseMedia,
 } from './demo/content'
 import { coverSvg, DEMO_LOGO_SVG, iconSvg, triangleGltf } from './demo/graphics'
+import { DEMO_CATEGORIES, DEMO_TAGS } from './demo/taxonomy'
 
 const CATEGORY_UID = 'plugin::micelio.category'
 const TAG_UID = 'plugin::micelio.tag'
